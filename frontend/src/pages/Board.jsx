@@ -5,7 +5,7 @@ import {
   DndContext, PointerSensor, TouchSensor, useSensor, useSensors, closestCenter,
 } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
-import { api } from "@/lib/api";
+import { api, formatApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { parseContent, parseBlocks, blocksToLines, serializeLines } from "@/lib/parser";
 import Header from "@/components/Header";
@@ -138,6 +138,21 @@ export default function Board() {
       return true;
     } catch (e) {
       toast.error("Failed to create Space.");
+      return false;
+    }
+  };
+
+  const shareSpace = async (email) => {
+    try {
+      const { data } = await api.post(`/spaces/${activeSpaceId}/share`, { email });
+      if (data.status === "invited") {
+        toast.success(`Invitation sent to ${data.email}`);
+      } else {
+        toast.success(`Space shared with ${data.email}`);
+      }
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail));
       return false;
     }
   };
@@ -338,6 +353,7 @@ export default function Board() {
         activeSpaceId={activeSpaceId}
         onSwitchSpace={switchSpace}
         onCreateSpace={createSpace}
+        onShareSpace={shareSpace}
         onLogout={handleLogout}
         viewMode={viewMode}
         setViewMode={setViewMode}

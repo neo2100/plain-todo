@@ -2,7 +2,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import {
   CheckSquare, Sun, Moon, Settings, LogOut, Search, PanelRight, ListChecks, CalendarPlus,
-  FileText, HelpCircle, Github, Check, Loader2, AlertCircle, Plus,
+  FileText, HelpCircle, Github, Check, Loader2, AlertCircle, Plus, MailPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -26,6 +26,7 @@ export default function Header({
   user, onLogout, viewMode, setViewMode, onOpenSettings, onOpenHelp, onAddDay, today,
   search, setSearch, saveStatus, onRetrySave, onOpenBacklog,
   spaces = [], activeSpaceId, onSwitchSpace, onCreateSpace,
+  onShareSpace,
 }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -33,8 +34,12 @@ export default function Header({
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [spaceName, setSpaceName] = useState("");
   const [creatingSpace, setCreatingSpace] = useState(false);
+  const [shareSpaceOpen, setShareSpaceOpen] = useState(false);
+  const [shareEmail, setShareEmail] = useState("");
+  const [sharingSpace, setSharingSpace] = useState(false);
   useEffect(() => setMounted(true), []);
   const isDark = resolvedTheme === "dark";
+  const activeSpace = spaces.find((space) => space.space_id === activeSpaceId);
 
   const submitSpace = async (event) => {
     event.preventDefault();
@@ -48,6 +53,21 @@ export default function Header({
       setCreateSpaceOpen(false);
     } finally {
       setCreatingSpace(false);
+    }
+  };
+
+  const submitShare = async (event) => {
+    event.preventDefault();
+    const email = shareEmail.trim();
+    if (!email || sharingSpace) return;
+    setSharingSpace(true);
+    try {
+      const shared = await onShareSpace(email);
+      if (shared === false) return;
+      setShareEmail("");
+      setShareSpaceOpen(false);
+    } finally {
+      setSharingSpace(false);
     }
   };
 
@@ -93,6 +113,18 @@ export default function Header({
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
           </Button>
+          {activeSpace?.role === "owner" && (
+            <Button
+              data-testid="share-space-btn"
+              onClick={() => setShareSpaceOpen(true)}
+              variant="ghost"
+              size="icon"
+              className="rounded-none"
+              title="Share this Space"
+            >
+              <MailPlus className="h-4 w-4" strokeWidth={1.5} />
+            </Button>
+          )}
         </div>
 
         {/* View toggle */}
@@ -209,6 +241,33 @@ export default function Header({
             <DialogFooter>
               <Button type="submit" disabled={!spaceName.trim() || creatingSpace}>
                 {creatingSpace ? "Creating…" : "Create Space"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={shareSpaceOpen} onOpenChange={setShareSpaceOpen}>
+        <DialogContent className="rounded-none">
+          <DialogHeader>
+            <DialogTitle>Share {activeSpace?.name}</DialogTitle>
+            <DialogDescription>
+              Enter their email. Existing users get access immediately; others receive an invitation to join.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitShare} className="space-y-4">
+            <Input
+              data-testid="share-space-email-input"
+              autoFocus
+              type="email"
+              value={shareEmail}
+              onChange={(event) => setShareEmail(event.target.value)}
+              placeholder="person@example.com"
+              required
+            />
+            <DialogFooter>
+              <Button type="submit" disabled={!shareEmail.trim() || sharingSpace}>
+                {sharingSpace ? "Sharing…" : "Share Space"}
               </Button>
             </DialogFooter>
           </form>

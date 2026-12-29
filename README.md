@@ -24,7 +24,8 @@ Repo: https://github.com/neo2100/plain-todo/
 - **Backlog** — park tasks (side panel on desktop, drawer on mobile); drag a task in, send it
   back to today with one click.
 - **Spaces** — keep separate daily tasks, backlogs, and rollover settings; switch between
-  Spaces from the header or create a new one. Space membership is modeled for future sharing.
+  Spaces from the header or create a new one. Share a Space with an existing user immediately,
+  or email a time-limited invitation link to someone who hasn't joined yet.
 - **Drag & drop** — reorder within a day, move a task to another day, or drop it on the
   Backlog (mouse + touch).
 - **Inline conversion** — start a line with `- `, `# ` or `[] ` to convert it live; select
@@ -106,6 +107,17 @@ yarn start
 | `COOKIE_SAMESITE` | `none` (default when secure) / `lax` |
 | `GOOGLE_CLIENT_ID` | Google client ID|
 | `GOOGLE_CLIENT_SECRET` | Google client secret|
+| `SMTP_HOST` / `SMTP_PORT` | SMTP server for Space invitation emails (port defaults to `587`) |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | Optional SMTP authentication |
+| `SMTP_FROM_EMAIL` | Sender address for invitation emails |
+| `SMTP_USE_TLS` | `true` (default) to use STARTTLS |
+
+Email invitations require `SMTP_HOST` and `SMTP_FROM_EMAIL`; direct sharing with existing
+accounts works without SMTP. Invite links expire after 7 days and can only be claimed by
+signing in or registering with the invited email address. SMTP is optional at application
+startup: attempts to invite an unregistered address return a clear `503` configuration error
+when SMTP or `FRONTEND_URL` is missing/invalid, without saving a broken invitation. A failure
+from the configured SMTP server returns `502` and the invite can be retried.
 
 
 **Frontend** (`frontend/.env`)

@@ -1,6 +1,12 @@
 from dotenv import load_dotenv
 from pathlib import Path
 import os
+import asyncio
+import hashlib
+import secrets
+import smtplib
+from email.message import EmailMessage
+from urllib.parse import quote
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -199,6 +205,14 @@ class SettingsInput(BaseModel):
 
 class SpaceInput(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+
+
+class SpaceShareInput(BaseModel):
+    email: EmailStr
+
+
+class InvitationAcceptInput(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
 
 
 def public_user(u: dict) -> dict:
@@ -974,6 +988,74 @@ def require_space_write_access(space: dict):
         raise HTTPException(status_code=403, detail="This Space is read-only")
 
 
+def get_space_invitation_email_config() -> dict:
+    host = os.environ.get("SMTP_HOST")
+    from_email = os.environ.get("SMTP_FROM_EMAIL")
+    if not host or not host.strip() or not from_email or not from_email.strip():
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Email invitations are unavailable because SMTP is not configured. "
+                "Set SMTP_HOST and SMTP_FROM_EMAIL."
+            ),
+        )
+
+    try:
+        port = int(os.environ.get("SMTP_PORT", "587"))
+    except ValueError:
+        port = 0
+    if not 1 <= port <= 65535:
+        raise HTTPException(
+            status_code=503,
+            detail="Email invitations are unavailable because SMTP_PORT must be between 1 and 65535.",
+        )
+
+    tls_setting = os.environ.get("SMTP_USE_TLS", "true").strip().lower()
+    if tls_setting not in ("true", "false"):
+        raise HTTPException(
+            status_code=503,
+            detail="Email invitations are unavailable because SMTP_USE_TLS must be true or false.",
+        )
+
+    username = os.environ.get("SMTP_USERNAME", "").strip()
+    password = os.environ.get("SMTP_PASSWORD", "")
+    if bool(username) != bool(password):
+        raise HTTPException(
+            status_code=503,
+            detail="Email invitations are unavailable because SMTP_USERNAME and SMTP_PASSWORD must both be set.",
+        )
+
+    return {
+        "host": host.strip(),
+        "port": port,
+        "from_email": from_email.strip(),
+        "use_tls": tls_setting == "true",
+        "username": username,
+        "password": password,
+    }
+
+
+def send_space_invitation_email(
+    email: str, space_name: str, invite_url: str, config: dict
+):
+    message = EmailMessage()
+    message["Subject"] = f"Invitation to collaborate on {space_name}"
+    message["From"] = config["from_email"]
+    message["To"] = email
+    message.set_content(
+        f"You've been invited to the Plain Todo Space \"{space_name}\".\n\n"
+        f"Create an account or sign in with this email address to join:\n{invite_url}\n\n"
+        "This invitation expires in 7 days."
+    )
+
+    with smtplib.SMTP(config["host"], config["port"], timeout=15) as smtp:
+        if config["use_tls"]:
+            smtp.starttls()
+        if config["username"]:
+            smtp.login(config["username"], config["password"])
+        smtp.send_message(message)
+
+
 @api_router.get("/spaces")
 async def list_spaces(user: dict = Depends(get_current_user)):
     uid = user["user_id"]
@@ -998,6 +1080,151 @@ async def list_spaces(user: dict = Depends(get_current_user)):
             for space in spaces
         ]
     }
+
+
+@api_router.post("/spaces/{space_id}/share")
+async def share_space(
+    space_id: str,
+    body: SpaceShareInput,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    if space["owner_id"] != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Only the Space owner can share it")
+
+    email = str(body.email).lower().strip()
+    if email == user["email"].lower():
+        raise HTTPException(status_code=400, detail="You already own this Space")
+    invited_user = await db.users.find_one({"email": email}, {"_id": 0, "user_id": 1})
+    if invited_user:
+        await db.space_members.update_one(
+            {"space_id": space_id, "user_id": invited_user["user_id"]},
+            {
+                "$setOnInsert": {
+                    "space_id": space_id,
+                    "user_id": invited_user["user_id"],
+                    "role": "editor",
+                    "joined_at": datetime.now(timezone.utc).isoformat(),
+                }
+            },
+            upsert=True,
+        )
+        await db.space_invitations.delete_one({"space_id": space_id, "email": email})
+        return {"status": "shared", "email": email}
+
+    frontend_url = os.environ.get("FRONTEND_URL", "").rstrip("/")
+    if not frontend_url:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Email invitations are unavailable because FRONTEND_URL is not configured."
+            ),
+        )
+    email_config = get_space_invitation_email_config()
+
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc)
+    invitation_filter = {"space_id": space_id, "email": email}
+    previous_invitation = await db.space_invitations.find_one(
+        invitation_filter, {"_id": 0}
+    )
+    invitation = {
+        "space_id": space_id,
+        "email": email,
+        "invited_by": user["user_id"],
+        "token_hash": token_hash,
+        "created_at": now.isoformat(),
+        "expires_at": (now + timedelta(days=7)).isoformat(),
+    }
+    await db.space_invitations.update_one(
+        invitation_filter,
+        {"$set": invitation},
+        upsert=True,
+    )
+    invite_url = f"{frontend_url}/login#invite={quote(token)}"
+    issued_invitation_filter = {**invitation_filter, "token_hash": token_hash}
+    try:
+        await asyncio.to_thread(
+            send_space_invitation_email,
+            email,
+            space["name"],
+            invite_url,
+            email_config,
+        )
+    except (OSError, smtplib.SMTPException, ValueError):
+        logger.exception("Failed to send Space invitation email")
+        if previous_invitation:
+            await db.space_invitations.replace_one(
+                issued_invitation_filter, previous_invitation
+            )
+        else:
+            await db.space_invitations.delete_one(issued_invitation_filter)
+        raise HTTPException(
+            status_code=502,
+            detail="Could not send the invitation email. Check the SMTP configuration and try again.",
+        )
+    return {"status": "invited", "email": email}
+
+
+@api_router.post("/spaces/invitations/preview")
+async def preview_space_invitation(body: InvitationAcceptInput):
+    token = body.token
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    invitation = await db.space_invitations.find_one(
+        {"token_hash": token_hash}, {"_id": 0}
+    )
+    if not invitation:
+        raise HTTPException(status_code=404, detail="Invitation not found or expired")
+    if invitation["expires_at"] < datetime.now(timezone.utc).isoformat():
+        await db.space_invitations.delete_one({"token_hash": token_hash})
+        raise HTTPException(status_code=410, detail="Invitation has expired")
+    space = await db.spaces.find_one(
+        {"space_id": invitation["space_id"]}, {"_id": 0, "name": 1}
+    )
+    if not space:
+        raise HTTPException(status_code=404, detail="Space no longer exists")
+    return {"email": invitation["email"], "space_name": space["name"]}
+
+
+@api_router.post("/spaces/invitations/accept")
+async def accept_space_invitation(
+    body: InvitationAcceptInput,
+    user: dict = Depends(get_current_user),
+):
+    token_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
+    invitation = await db.space_invitations.find_one(
+        {"token_hash": token_hash}, {"_id": 0}
+    )
+    if not invitation:
+        raise HTTPException(status_code=404, detail="Invitation not found or expired")
+    if invitation["expires_at"] < datetime.now(timezone.utc).isoformat():
+        await db.space_invitations.delete_one({"token_hash": token_hash})
+        raise HTTPException(status_code=410, detail="Invitation has expired")
+    if user["email"].lower() != invitation["email"].lower():
+        raise HTTPException(
+            status_code=403,
+            detail=f"This invitation was sent to {invitation['email']}. Sign in with that email.",
+        )
+    space = await db.spaces.find_one(
+        {"space_id": invitation["space_id"]}, {"_id": 0, "space_id": 1}
+    )
+    if not space:
+        raise HTTPException(status_code=404, detail="Space no longer exists")
+    await db.space_members.update_one(
+        {"space_id": invitation["space_id"], "user_id": user["user_id"]},
+        {
+            "$setOnInsert": {
+                "space_id": invitation["space_id"],
+                "user_id": user["user_id"],
+                "role": "editor",
+                "joined_at": datetime.now(timezone.utc).isoformat(),
+            }
+        },
+        upsert=True,
+    )
+    await db.space_invitations.delete_one({"token_hash": token_hash})
+    return {"status": "shared", "space_id": invitation["space_id"]}
 
 
 @api_router.post("/spaces")
@@ -1219,6 +1446,10 @@ async def startup():
         [("space_id", 1), ("user_id", 1)], unique=True
     )
     await db.space_members.create_index("user_id")
+    await db.space_invitations.create_index("token_hash", unique=True)
+    await db.space_invitations.create_index(
+        [("space_id", 1), ("email", 1)], unique=True
+    )
     day_indexes = await db.days.index_information()
     if "user_id_1_date_1" in day_indexes:
         await db.days.drop_index("user_id_1_date_1")

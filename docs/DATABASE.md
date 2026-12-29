@@ -62,6 +62,22 @@ and data writes are limited to owners and editors.
 }
 ```
 
+### `space_invitations`
+```jsonc
+{
+  "space_id": "space_ab12cd34ef56",
+  "email": "collaborator@example.com",
+  "invited_by": "user_ab12cd34ef56",
+  "token_hash": "sha256-of-random-invite-token",
+  "created_at": "ISO",
+  "expires_at": "ISO"               // 7 days after creation
+}
+```
+
+Only the Space owner can invite collaborators. Existing accounts become editors
+immediately; invitations for unregistered email addresses are sent by SMTP and become
+editor memberships after the invitee signs in or registers with that same email.
+
 ### `days` — one document per Space per calendar day
 ```jsonc
 {
@@ -106,6 +122,8 @@ and data writes are limited to owners and editors.
 | `spaces` | default `(owner_id)` | unique, partial |
 | `space_members` | `(space_id, user_id)` | unique |
 | `space_members` | `user_id` | standard |
+| `space_invitations` | `token_hash` | unique |
+| `space_invitations` | `(space_id, email)` | unique |
 | `days` | `(space_id, date)` | unique |
 | `backlog` | `space_id` | unique |
 | `settings` | `space_id` | unique |
