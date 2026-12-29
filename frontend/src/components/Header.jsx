@@ -1,7 +1,7 @@
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import {
-  CheckSquare, Sun, Moon, Settings, LogOut, Search, PanelRight, ListChecks, CalendarPlus,
+  CheckSquare, Sun, Moon, Settings, LogOut, Search, PanelRight, ListChecks, CalendarPlus, RefreshCw,
   FileText, HelpCircle, Github, Check, Loader2, AlertCircle, Plus, MailPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -72,13 +72,13 @@ export default function Header({
   };
 
   return (
-    <header className="sticky top-0 z-50 h-16 bg-background border-b border-border flex items-center px-4 sm:px-6 gap-3">
+    <header className="sticky top-0 z-50 h-16 bg-background border-b border-border flex items-center px-2 sm:px-6 gap-2 sm:gap-3">
       <div className="flex items-center gap-2 flex-shrink-0">
         <CheckSquare className="h-5 w-5" strokeWidth={1.5} />
         <span className="font-cabinet font-extrabold text-lg tracking-tight hidden sm:inline">Plain Todo</span>
       </div>
 
-      <div className="flex-1 max-w-md mx-auto relative">
+      <div className="flex-1 min-w-0 max-w-md mx-auto relative">
         <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
         <input
           data-testid="search-input"
@@ -108,7 +108,7 @@ export default function Header({
             onClick={() => setCreateSpaceOpen(true)}
             variant="ghost"
             size="icon"
-            className="rounded-none"
+            className="hidden md:flex rounded-none"
             title="Create a Space"
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
@@ -119,7 +119,7 @@ export default function Header({
               onClick={() => setShareSpaceOpen(true)}
               variant="ghost"
               size="icon"
-              className="rounded-none"
+              className="hidden md:flex rounded-none"
               title="Share this Space"
             >
               <MailPlus className="h-4 w-4" strokeWidth={1.5} />
@@ -128,7 +128,7 @@ export default function Header({
         </div>
 
         {/* View toggle */}
-        <div className="flex items-center border border-border">
+        <div className="hidden md:flex items-center border border-border">
           <button
             data-testid="view-rich-btn"
             onClick={() => setViewMode("rich")}
@@ -147,7 +147,7 @@ export default function Header({
           </button>
         </div>
 
-        <div data-testid="save-status" className="hidden sm:flex items-center gap-1.5 px-2 min-w-[92px] justify-center">
+        <div data-testid="save-status" className="hidden md:flex items-center gap-1.5 px-2 min-w-[92px] justify-center">
           {saveStatus === "saving" && (
             <><Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" strokeWidth={1.5} /><span className="text-xs font-mono text-muted-foreground">Saving…</span></>
           )}
@@ -167,7 +167,7 @@ export default function Header({
 
         <Popover open={dayPickerOpen} onOpenChange={setDayPickerOpen}>
           <PopoverTrigger asChild>
-            <Button data-testid="add-day-btn" variant="ghost" size="icon" className="rounded-none" title="Add a past day">
+            <Button data-testid="add-day-btn" variant="ghost" size="icon" className="hidden md:flex rounded-none" title="Add a past day">
               <CalendarPlus className="h-4 w-4" strokeWidth={1.5} />
             </Button>
           </PopoverTrigger>
@@ -186,17 +186,25 @@ export default function Header({
         <Button
           data-testid="theme-toggle"
           onClick={() => setTheme(isDark ? "light" : "dark")}
-          variant="ghost" size="icon" className="rounded-none"
+          variant="ghost" size="icon" className="hidden md:flex rounded-none"
         >
           {mounted && isDark ? <Sun className="h-4 w-4" strokeWidth={1.5} /> : <Moon className="h-4 w-4" strokeWidth={1.5} />}
         </Button>
 
-        <Button data-testid="help-btn" onClick={onOpenHelp} variant="ghost" size="icon" className="rounded-none" title="Quick guide & shortcuts">
+        <Button data-testid="help-btn" onClick={onOpenHelp} variant="ghost" size="icon" className="hidden md:flex rounded-none" title="Quick guide & shortcuts">
           <HelpCircle className="h-4 w-4" strokeWidth={1.5} />
         </Button>
 
-        <Button data-testid="settings-btn" onClick={onOpenSettings} variant="ghost" size="icon" className="rounded-none">
-          <Settings className="h-4 w-4" strokeWidth={1.5} />
+        <Button
+          data-testid="reload-btn"
+          onClick={() => window.location.reload()}
+          variant="ghost"
+          size="icon"
+          className="hidden md:flex rounded-none"
+          title="Reload app"
+          aria-label="Reload app"
+        >
+          <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
         </Button>
 
         <DropdownMenu>
@@ -208,6 +216,40 @@ export default function Header({
           <DropdownMenuContent align="end" className="rounded-none w-56">
             <DropdownMenuLabel className="font-mono text-xs truncate">{user?.email}</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem data-testid="mobile-create-space-btn" onSelect={() => setCreateSpaceOpen(true)} className="md:hidden rounded-none cursor-pointer">
+              <Plus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Create a Space
+            </DropdownMenuItem>
+            {activeSpace?.role === "owner" && (
+              <DropdownMenuItem data-testid="mobile-share-space-btn" onSelect={() => setShareSpaceOpen(true)} className="md:hidden rounded-none cursor-pointer">
+                <MailPlus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Share this Space
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator className="md:hidden" />
+            <DropdownMenuItem data-testid="mobile-view-rich-btn" onSelect={() => setViewMode("rich")} className="md:hidden rounded-none cursor-pointer">
+              <ListChecks className="h-4 w-4 mr-2" strokeWidth={1.5} /> Rich view
+              {viewMode === "rich" && <Check className="ml-auto h-4 w-4" strokeWidth={1.5} />}
+            </DropdownMenuItem>
+            <DropdownMenuItem data-testid="mobile-view-file-btn" onSelect={() => setViewMode("file")} className="md:hidden rounded-none cursor-pointer">
+              <FileText className="h-4 w-4 mr-2" strokeWidth={1.5} /> Single-file view
+              {viewMode === "file" && <Check className="ml-auto h-4 w-4" strokeWidth={1.5} />}
+            </DropdownMenuItem>
+            <DropdownMenuItem data-testid="mobile-add-day-btn" onSelect={() => setDayPickerOpen(true)} className="md:hidden rounded-none cursor-pointer">
+              <CalendarPlus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Add a past day
+            </DropdownMenuItem>
+            <DropdownMenuItem data-testid="mobile-theme-toggle" onSelect={() => setTheme(isDark ? "light" : "dark")} className="md:hidden rounded-none cursor-pointer">
+              {isDark ? <Sun className="h-4 w-4 mr-2" strokeWidth={1.5} /> : <Moon className="h-4 w-4 mr-2" strokeWidth={1.5} />}
+              Switch to {isDark ? "light" : "dark"} mode
+            </DropdownMenuItem>
+            <DropdownMenuItem data-testid="mobile-help-btn" onSelect={onOpenHelp} className="md:hidden rounded-none cursor-pointer">
+              <HelpCircle className="h-4 w-4 mr-2" strokeWidth={1.5} /> Quick guide & shortcuts
+            </DropdownMenuItem>
+            <DropdownMenuItem data-testid="mobile-reload-btn" onSelect={() => window.location.reload()} className="md:hidden rounded-none cursor-pointer">
+              <RefreshCw className="h-4 w-4 mr-2" strokeWidth={1.5} /> Reload app
+            </DropdownMenuItem>
+            <DropdownMenuSeparator className="md:hidden" />
+            <DropdownMenuItem data-testid="settings-btn" onClick={onOpenSettings} className="rounded-none cursor-pointer">
+              <Settings className="h-4 w-4 mr-2" strokeWidth={1.5} /> Settings
+            </DropdownMenuItem>
             <DropdownMenuItem asChild className="rounded-none cursor-pointer">
               <a href="https://github.com/neo2100/plain-todo/" target="_blank" rel="noreferrer" data-testid="menu-github-link">
                 <Github className="h-4 w-4 mr-2" strokeWidth={1.5} /> GitHub repo
