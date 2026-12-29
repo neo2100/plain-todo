@@ -267,6 +267,102 @@ class TestBoard:
                                                 "interval_mode": "daily", "interval_days": 1})
 
 
+# ---------------- Spaces ----------------
+class TestSpaces:
+    def test_spaces_isolate_data_and_require_membership(self):
+        from pymongo import MongoClient
+
+        be = dotenv_values("/app/backend/.env")
+        cli = MongoClient(be["MONGO_URL"])
+        db = cli[be["DB_NAME"]]
+        sessions = [new_session(), new_session()]
+        user_ids = []
+        space_ids = []
+        try:
+            for index, session in enumerate(sessions):
+                email = f"TEST_space_{index}_{uuid.uuid4().hex[:8]}@example.com"
+                response = session.post(
+                    f"{API}/auth/register",
+                    json={"email": email, "password": "secret1"},
+                )
+                assert response.status_code == 200, response.text
+                user_ids.append(response.json()["user_id"])
+
+            personal = sessions[0].get(f"{API}/spaces").json()["spaces"]
+            personal_space = next(space for space in personal if space["is_default"])
+            created = sessions[0].post(
+                f"{API}/spaces", json={"name": "TEST project"}
+            )
+            assert created.status_code == 200, created.text
+            project = created.json()
+            space_ids.extend([personal_space["space_id"], project["space_id"]])
+            date = today_str()
+            marker = f"space task {uuid.uuid4().hex}"
+
+            saved = sessions[0].put(
+                f"{API}/days/{date}",
+                params={"space_id": project["space_id"]},
+                json={"content": f"[ ] {marker}"},
+            )
+            assert saved.status_code == 200, saved.text
+            backlog_item = f"backlog item {uuid.uuid4().hex}"
+            saved_backlog = sessions[0].put(
+                f"{API}/backlog",
+                params={"space_id": project["space_id"]},
+                json={"items": [{"text": backlog_item}]},
+            )
+            assert saved_backlog.status_code == 200, saved_backlog.text
+            saved_settings = sessions[0].put(
+                f"{API}/settings",
+                params={"space_id": project["space_id"]},
+                json={
+                    "rollover_enabled": False,
+                    "carry_weekdays": [0, 1, 2, 3, 4, 5, 6],
+                    "interval_mode": "daily",
+                    "interval_days": 1,
+                },
+            )
+            assert saved_settings.status_code == 200, saved_settings.text
+            board = sessions[0].get(
+                f"{API}/board",
+                params={"date": date, "space_id": project["space_id"]},
+            ).json()
+            assert any(marker in day["content"] for day in board["days"])
+            assert board["backlog"]["items"][0]["text"] == backlog_item
+            assert board["settings"]["rollover_enabled"] is False
+
+            personal_board = sessions[0].get(
+                f"{API}/board",
+                params={"date": date, "space_id": personal_space["space_id"]},
+            ).json()
+            assert all(marker not in day["content"] for day in personal_board["days"])
+            assert personal_board["backlog"]["items"] == []
+            assert personal_board["settings"]["rollover_enabled"] is True
+            assert sessions[1].get(
+                f"{API}/board",
+                params={"date": date, "space_id": project["space_id"]},
+            ).status_code == 404
+        finally:
+            owned_spaces = list(
+                db.spaces.find({"owner_id": {"$in": user_ids}}, {"space_id": 1})
+            )
+            space_ids.extend(space["space_id"] for space in owned_spaces)
+            db.days.delete_many({"space_id": {"$in": space_ids}})
+            db.backlog.delete_many({"space_id": {"$in": space_ids}})
+            db.settings.delete_many({"space_id": {"$in": space_ids}})
+            db.space_members.delete_many(
+                {
+                    "$or": [
+                        {"user_id": {"$in": user_ids}},
+                        {"space_id": {"$in": space_ids}},
+                    ]
+                }
+            )
+            db.spaces.delete_many({"space_id": {"$in": space_ids}})
+            db.users.delete_many({"user_id": {"$in": user_ids}})
+            cli.close()
+
+
 # ---------------- rollover ----------------
 class TestRollover:
     def _db(self):

@@ -10,10 +10,16 @@ hardcoded.
 - On **startup** it creates indexes and seeds the admin account.
 - On **shutdown** it closes the client.
 
-## Identity pattern
-Every user has a self‑generated `user_id` (e.g. `user_ab12cd34ef56`). All app data is scoped
-by `user_id`, and Mongo's internal `_id` is always excluded from API responses (`{"_id": 0}`
-projections / explicit field lists) so it never leaks to the client.
+## Identity and Spaces
+Every user has a self-generated `user_id` (e.g. `user_ab12cd34ef56`). App data belongs to a
+Space, not directly to a user. Each account gets a private default Personal Space. Mongo's
+internal `_id` is excluded from API responses (`{"_id": 0}` projections / explicit field
+lists).
+
+`space_members` is a separate membership collection so a Space can later be shared without
+moving task data or changing its identity. Membership roles are `owner`, `editor`, and
+`viewer`; current Spaces are created with an owner membership. Board reads require membership,
+and data writes are limited to owners and editors.
 
 ## Collections
 
@@ -35,28 +41,52 @@ projections / explicit field lists) so it never leaks to the client.
 { "user_id": "...", "session_token": "...", "expires_at": "ISO", "created_at": "ISO" }
 ```
 
-### `days` — one document per user per calendar day
+### `spaces`
 ```jsonc
 {
-  "user_id": "...",
+  "space_id": "space_ab12cd34ef56",
+  "name": "Personal",
+  "owner_id": "user_ab12cd34ef56",
+  "is_default": true,
+  "created_at": "ISO"
+}
+```
+
+### `space_members`
+```jsonc
+{
+  "space_id": "space_ab12cd34ef56",
+  "user_id": "user_ab12cd34ef56",
+  "role": "owner",                 // owner | editor | viewer
+  "joined_at": "ISO"
+}
+```
+
+### `days` — one document per Space per calendar day
+```jsonc
+{
+  "space_id": "space_ab12cd34ef56",
+  "user_id": "...",                // Space owner; retained for migration/operations
   "date": "2026-08-20",            // YYYY-MM-DD
   "content": "[ ] task\n  - note\n# Section",  // the plain-text canvas
   "updated_at": "ISO"
 }
 ```
 
-### `backlog` — one document per user
+### `backlog` — one document per Space
 ```jsonc
 {
+  "space_id": "space_ab12cd34ef56",
   "user_id": "...",
   "items": [ { "id": "abc123", "text": "Task", "done": false, "notes": "  - a note" } ],
   "updated_at": "ISO"
 }
 ```
 
-### `settings` — one document per user
+### `settings` — one document per Space
 ```jsonc
 {
+  "space_id": "space_ab12cd34ef56",
   "user_id": "...",
   "rollover_enabled": true,
   "carry_weekdays": [0,1,2,3,4,5,6],   // 0=Mon .. 6=Sun
@@ -72,10 +102,18 @@ projections / explicit field lists) so it never leaks to the client.
 | `users` | `email` | unique |
 | `users` | `user_id` | standard |
 | `user_sessions` | `session_token` | standard |
-| `days` | `(user_id, date)` | unique |
+| `spaces` | `space_id` | unique |
+| `spaces` | default `(owner_id)` | unique, partial |
+| `space_members` | `(space_id, user_id)` | unique |
+| `space_members` | `user_id` | standard |
+| `days` | `(space_id, date)` | unique |
+| `backlog` | `space_id` | unique |
+| `settings` | `space_id` | unique |
 
-The `days` unique index guarantees one document per day per user. Because carry‑over may
-upsert *today* at the same time the client saves it, `save_day` and `run_rollover` share a
+The `days` unique index guarantees one document per day per Space. Startup creates default
+Personal Spaces for existing users and assigns their legacy user-scoped days, backlog, and
+settings to that Space before installing the new indexes. Because carry-over may upsert *today*
+at the same time the client saves it, `save_day` and `run_rollover` share a
 race‑safe `_upsert_day` helper that falls back to a plain update on `DuplicateKeyError`.
 
 ## Datetimes
@@ -84,5 +122,5 @@ All timestamps are timezone‑aware UTC (`datetime.now(timezone.utc)`), stored a
 ## Backups / operations
 - Back up with `mongodump --uri "$MONGO_URL" --db "$DB_NAME"`; restore with `mongorestore`.
 - In Docker Compose, data persists in the `mongo_data` named volume.
-- All queries are user‑scoped by `user_id`, which is the key sharding/partition dimension if
-  the app ever needs to scale horizontally.
+- Task data is Space-scoped by `space_id`; membership lookups are user-scoped by `user_id`.
+  These IDs are the natural partition dimensions if the app ever needs to scale horizontally.

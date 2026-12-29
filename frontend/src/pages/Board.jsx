@@ -47,6 +47,8 @@ function DayHeader({ date }) {
 export default function Board() {
   const { user, logout } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [spaces, setSpaces] = useState([]);
+  const [activeSpaceId, setActiveSpaceId] = useState(null);
   const [days, setDays] = useState([]);
   const [backlog, setBacklog] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
@@ -58,6 +60,7 @@ export default function Board() {
   const [saveStatus, setSaveStatus] = useState("saved"); // saved | saving | error
   const saveTimers = useRef({});
   const pending = useRef({});
+  const spaceIdRef = useRef(null);
   const today = localDate(0);
 
   const sensors = useSensors(
@@ -68,80 +71,140 @@ export default function Board() {
   useEffect(() => localStorage.setItem("pt_view", viewMode), [viewMode]);
 
   const flushAll = useCallback(() => {
-    Object.keys(pending.current).forEach((date) => {
-      clearTimeout(saveTimers.current[date]);
-      const content = pending.current[date];
-      delete pending.current[date];
-      api.put(`/days/${date}`, { content }).catch(() => {});
+    Object.keys(pending.current).forEach((key) => {
+      clearTimeout(saveTimers.current[key]);
+      const { date, spaceId, content } = pending.current[key];
+      delete pending.current[key];
+      api.put(`/days/${date}`, { content }, { params: { space_id: spaceId } }).catch(() => {});
     });
   }, []);
 
   useEffect(() => () => flushAll(), [flushAll]);
 
-  const load = useCallback(async () => {
+  const loadBoard = useCallback(async (spaceId) => {
+    setLoading(true);
     try {
-      const { data } = await api.get(`/board`, { params: { date: today } });
+      const { data } = await api.get(`/board`, { params: { date: today, space_id: spaceId } });
+      if (spaceIdRef.current !== spaceId) return;
       setDays(data.days);
       setBacklog(data.backlog.items || []);
       setSettings({ ...DEFAULT_SETTINGS, ...(data.settings || {}) });
     } catch (e) {
-      toast.error("Failed to load your canvas.");
+      if (spaceIdRef.current === spaceId) toast.error("Failed to load this Space.");
     } finally {
+      if (spaceIdRef.current === spaceId) setLoading(false);
+    }
+  }, [today]);
+
+  const initializeSpaces = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data } = await api.get("/spaces");
+      const nextSpaces = data.spaces || [];
+      if (!nextSpaces.length) throw new Error("No Spaces are available for this account.");
+      const rememberedId = localStorage.getItem(`pt_space_${user?.user_id}`);
+      const selected = nextSpaces.find((space) => space.space_id === rememberedId)
+        || nextSpaces.find((space) => space.is_default)
+        || nextSpaces[0];
+      setSpaces(nextSpaces);
+      setActiveSpaceId(selected.space_id);
+      spaceIdRef.current = selected.space_id;
+      localStorage.setItem(`pt_space_${user?.user_id}`, selected.space_id);
+      await loadBoard(selected.space_id);
+    } catch (e) {
+      toast.error("Failed to load your Spaces.");
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadBoard, user?.user_id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { initializeSpaces(); }, [initializeSpaces]);
+
+  const switchSpace = async (spaceId) => {
+    if (!spaceId || spaceId === spaceIdRef.current) return;
+    flushAll();
+    spaceIdRef.current = spaceId;
+    setActiveSpaceId(spaceId);
+    setSearch("");
+    localStorage.setItem(`pt_space_${user?.user_id}`, spaceId);
+    await loadBoard(spaceId);
+  };
+
+  const createSpace = async (name) => {
+    try {
+      const { data } = await api.post("/spaces", { name });
+      setSpaces((previous) => [...previous, data]);
+      await switchSpace(data.space_id);
+      toast.success(`Created ${data.name}`);
+      return true;
+    } catch (e) {
+      toast.error("Failed to create Space.");
+      return false;
+    }
+  };
 
   // Robust, per-date autosave: coalesce edits, retry once on failure, and
   // report an honest status instead of firing a toast on every transient error.
-  const flushDate = async (date) => {
-    const content = pending.current[date];
-    if (content === undefined) return;
+  const flushDate = async (key) => {
+    const pendingSave = pending.current[key];
+    if (!pendingSave) return;
+    const { date, spaceId, content } = pendingSave;
+    const config = { params: { space_id: spaceId } };
     try {
-      await api.put(`/days/${date}`, { content });
+      await api.put(`/days/${date}`, { content }, config);
     } catch (e) {
       try {
         await new Promise((r) => setTimeout(r, 1000));
-        await api.put(`/days/${date}`, { content: pending.current[date] ?? content });
+        await api.put(
+          `/days/${date}`,
+          { content: pending.current[key]?.content ?? content },
+          config,
+        );
       } catch (e2) {
         setSaveStatus("error");
         return;
       }
     }
     // Only clear if no newer edit arrived while saving.
-    if (pending.current[date] === content) {
-      delete pending.current[date];
+    if (pending.current[key]?.content === content) {
+      delete pending.current[key];
       if (Object.keys(pending.current).length === 0) setSaveStatus((s) => (s === "error" ? "error" : "saved"));
     } else {
-      flushDate(date);
+      flushDate(key);
     }
   };
 
   const scheduleSave = (date, content) => {
-    pending.current[date] = content;
+    const spaceId = spaceIdRef.current;
+    if (!spaceId) return;
+    const key = `${spaceId}:${date}`;
+    pending.current[key] = { date, spaceId, content };
     setSaveStatus("saving");
-    clearTimeout(saveTimers.current[date]);
-    saveTimers.current[date] = setTimeout(() => flushDate(date), 600);
+    clearTimeout(saveTimers.current[key]);
+    saveTimers.current[key] = setTimeout(() => flushDate(key), 600);
   };
 
   const retrySaves = () => {
     setSaveStatus("saving");
-    Object.keys(pending.current).forEach((date) => flushDate(date));
+    Object.keys(pending.current).forEach((key) => flushDate(key));
     if (Object.keys(pending.current).length === 0) setSaveStatus("saved");
   };
 
   // Quiet PUT with one retry for backlog / settings / day creation.
   const safePut = async (url, body) => {
+    const spaceId = spaceIdRef.current;
+    if (!spaceId) {
+      setSaveStatus("error");
+      return;
+    }
+    const config = { params: { space_id: spaceId } };
     setSaveStatus("saving");
     try {
-      await api.put(url, body);
+      await api.put(url, body, config);
       setSaveStatus((s) => (Object.keys(pending.current).length ? s : "saved"));
     } catch (e) {
       try {
         await new Promise((r) => setTimeout(r, 1000));
-        await api.put(url, body);
+        await api.put(url, body, config);
         setSaveStatus((s) => (Object.keys(pending.current).length ? s : "saved"));
       } catch (e2) {
         setSaveStatus("error");
@@ -271,6 +334,10 @@ export default function Board() {
     <div className="min-h-screen flex flex-col bg-background relative z-10">
       <Header
         user={user}
+        spaces={spaces}
+        activeSpaceId={activeSpaceId}
+        onSwitchSpace={switchSpace}
+        onCreateSpace={createSpace}
         onLogout={handleLogout}
         viewMode={viewMode}
         setViewMode={setViewMode}

@@ -197,6 +197,10 @@ class SettingsInput(BaseModel):
     interval_days: int = 1
 
 
+class SpaceInput(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
 def public_user(u: dict) -> dict:
     return {
         "user_id": u["user_id"],
@@ -227,6 +231,7 @@ async def register(body: RegisterInput, response: Response):
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
     )
+    await ensure_personal_space(user_id)
     token = create_access_token(user_id, email)
     set_auth_cookie(response, "access_token", token, 604800)
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
@@ -317,6 +322,8 @@ async def google_callback(request: Request):
                     "created_at": datetime.now(timezone.utc).isoformat(),
                 }
             )
+
+    await ensure_personal_space(user_id)
 
     # Create YOUR normal application token.
     token = create_access_token(user_id, email)
@@ -566,7 +573,7 @@ def _build_rollover_content(section_groups):
     return "\n".join(output).strip()
 
 
-async def roll_over(user_id: str, today: str, days: int):
+async def roll_over(space_id: str, owner_id: str, today: str, days: int):
     """
     Copy open tasks from the previous `days` calendar days into today.
 
@@ -579,7 +586,7 @@ async def roll_over(user_id: str, today: str, days: int):
 
     Example:
 
-        roll_over(user_id, "2026-08-29", 3)
+        roll_over(space_id, owner_id, "2026-08-29", 3)
 
     looks at:
 
@@ -601,7 +608,7 @@ async def roll_over(user_id: str, today: str, days: int):
     # Get the requested historical window.
     cursor = db.days.find(
         {
-            "user_id": user_id,
+            "space_id": space_id,
             "date": {
                 "$gte": start_date,
                 "$lt": today,
@@ -629,7 +636,7 @@ async def roll_over(user_id: str, today: str, days: int):
 
     today_doc = await db.days.find_one(
         {
-            "user_id": user_id,
+            "space_id": space_id,
             "date": today,
         },
         {
@@ -710,9 +717,10 @@ async def roll_over(user_id: str, today: str, days: int):
         merged_content = rollover_content
 
     await _upsert_day(
-        user_id,
+        space_id,
         today,
         merged_content,
+        owner_id,
     )
 
     return {
@@ -806,7 +814,8 @@ def get_rollover_days(settings: dict, today: str):
 
 
 async def maybe_roll_over(
-    user_id: str,
+    space_id: str,
+    owner_id: str,
     today: str,
     settings: dict,
 ):
@@ -823,16 +832,18 @@ async def maybe_roll_over(
         }
 
     result = await roll_over(
-        user_id=user_id,
+        space_id=space_id,
+        owner_id=owner_id,
         today=today,
         days=days,
     )
 
     await db.settings.update_one(
-        {"user_id": user_id},
+        {"space_id": space_id},
         {
             "$set": {
                 "last_rollover_date": today,
+                "user_id": owner_id,
             }
         },
         upsert=True,
@@ -891,9 +902,139 @@ def effective_settings(doc: dict) -> dict:
     return s
 
 
+async def ensure_personal_space(user_id: str) -> dict:
+    space = await db.spaces.find_one(
+        {"owner_id": user_id, "is_default": True},
+        {"_id": 0},
+    )
+    if not space:
+        candidate = {
+            "space_id": f"space_{uuid.uuid4().hex[:16]}",
+            "name": "Personal",
+            "owner_id": user_id,
+            "is_default": True,
+            "legacy_data_migrated": False,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            await db.spaces.insert_one(candidate)
+            space = candidate
+        except DuplicateKeyError:
+            space = await db.spaces.find_one(
+                {"owner_id": user_id, "is_default": True},
+                {"_id": 0},
+            )
+
+    await db.space_members.update_one(
+        {"space_id": space["space_id"], "user_id": user_id},
+        {
+            "$setOnInsert": {
+                "space_id": space["space_id"],
+                "user_id": user_id,
+                "role": "owner",
+                "joined_at": datetime.now(timezone.utc).isoformat(),
+            }
+        },
+        upsert=True,
+    )
+
+    if not space.get("legacy_data_migrated"):
+        for collection in (db.days, db.backlog, db.settings):
+            await collection.update_many(
+                {"user_id": user_id, "space_id": {"$exists": False}},
+                {"$set": {"space_id": space["space_id"]}},
+            )
+        await db.spaces.update_one(
+            {"space_id": space["space_id"]},
+            {"$set": {"legacy_data_migrated": True}},
+        )
+    space["role"] = "owner"
+    return space
+
+
+async def get_accessible_space(user_id: str, space_id: Optional[str] = None) -> dict:
+    if not space_id:
+        return await ensure_personal_space(user_id)
+
+    membership = await db.space_members.find_one(
+        {"space_id": space_id, "user_id": user_id},
+        {"_id": 0},
+    )
+    if not membership:
+        raise HTTPException(status_code=404, detail="Space not found")
+    space = await db.spaces.find_one({"space_id": space_id}, {"_id": 0})
+    if not space:
+        raise HTTPException(status_code=404, detail="Space not found")
+    space["role"] = membership["role"]
+    return space
+
+
+def require_space_write_access(space: dict):
+    if space.get("role") not in ("owner", "editor"):
+        raise HTTPException(status_code=403, detail="This Space is read-only")
+
+
+@api_router.get("/spaces")
+async def list_spaces(user: dict = Depends(get_current_user)):
+    uid = user["user_id"]
+    await ensure_personal_space(uid)
+    memberships = await db.space_members.find(
+        {"user_id": uid}, {"_id": 0, "space_id": 1, "role": 1}
+    ).to_list(1000)
+    space_ids = [membership["space_id"] for membership in memberships]
+    spaces = await db.spaces.find(
+        {"space_id": {"$in": space_ids}}, {"_id": 0}
+    ).sort("created_at", 1).to_list(1000)
+    roles = {membership["space_id"]: membership["role"] for membership in memberships}
+    return {
+        "spaces": [
+            {
+                "space_id": space["space_id"],
+                "name": space["name"],
+                "owner_id": space["owner_id"],
+                "is_default": space.get("is_default", False),
+                "role": roles[space["space_id"]],
+            }
+            for space in spaces
+        ]
+    }
+
+
+@api_router.post("/spaces")
+async def create_space(body: SpaceInput, user: dict = Depends(get_current_user)):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Space name cannot be empty")
+    uid = user["user_id"]
+    space = {
+        "space_id": f"space_{uuid.uuid4().hex[:16]}",
+        "name": name,
+        "owner_id": uid,
+        "is_default": False,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.spaces.insert_one(space)
+    await db.space_members.insert_one(
+        {
+            "space_id": space["space_id"],
+            "user_id": uid,
+            "role": "owner",
+            "joined_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+    return {
+        "space_id": space["space_id"],
+        "name": space["name"],
+        "owner_id": uid,
+        "is_default": False,
+        "role": "owner",
+    }
+
+
 @api_router.get("/board")
 async def get_board(
     date: str,
+    space_id: Optional[str] = None,
     user: dict = Depends(get_current_user),
 ):
     if not valid_date(date):
@@ -902,11 +1043,13 @@ async def get_board(
             detail="Invalid date",
         )
 
-    uid = user["user_id"]
+    space = await get_accessible_space(user["user_id"], space_id)
+    sid = space["space_id"]
+    owner_id = space["owner_id"]
 
     # Load effective settings.
     settings_doc = await db.settings.find_one(
-        {"user_id": uid},
+        {"space_id": sid},
         {"_id": 0},
     )
 
@@ -922,7 +1065,8 @@ async def get_board(
     #
     # and, if appropriate, calls roll_over().
     await maybe_roll_over(
-        user_id=uid,
+        space_id=sid,
+        owner_id=owner_id,
         today=date,
         settings=settings,
     )
@@ -930,7 +1074,7 @@ async def get_board(
     # Reload settings because maybe_roll_over() may have updated
     # last_rollover_date.
     settings_doc = await db.settings.find_one(
-        {"user_id": uid},
+        {"space_id": sid},
         {"_id": 0},
     )
 
@@ -939,7 +1083,7 @@ async def get_board(
     # Get all board days.
     days = (
         await db.days.find(
-            {"user_id": uid},
+            {"space_id": sid},
             {"_id": 0},
         )
         .sort("date", -1)
@@ -948,12 +1092,12 @@ async def get_board(
 
     # Always create the current day document on open.
     if not any(d["date"] == date for d in days):
-        await _upsert_day(uid, date, "")
+        await _upsert_day(sid, date, "", owner_id)
 
         days = [{"date": date, "content": ""}] + days
 
     backlog = await db.backlog.find_one(
-        {"user_id": uid},
+        {"space_id": sid},
         {"_id": 0},
     ) or {"items": []}
 
@@ -973,37 +1117,52 @@ async def get_board(
     }
 
 
-async def _upsert_day(uid: str, date: str, content: str):
-    filt = {"user_id": uid, "date": date}
+async def _upsert_day(space_id: str, date: str, content: str, owner_id: str):
+    filt = {"space_id": space_id, "date": date}
     update = {
         "$set": {
             "content": content,
+            "user_id": owner_id,
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
     }
     try:
         await db.days.update_one(filt, update, upsert=True)
     except DuplicateKeyError:
-        # Concurrent upsert on the (user_id, date) unique index — plain update is safe.
+        # A concurrent upsert on the Space/date index is safe to retry as an update.
         await db.days.update_one(filt, update)
 
 
 @api_router.put("/days/{date}")
-async def save_day(date: str, body: DayInput, user: dict = Depends(get_current_user)):
+async def save_day(
+    date: str,
+    body: DayInput,
+    space_id: Optional[str] = None,
+    user: dict = Depends(get_current_user),
+):
     if not valid_date(date):
         raise HTTPException(status_code=400, detail="Invalid date")
-    await _upsert_day(user["user_id"], date, body.content)
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_write_access(space)
+    await _upsert_day(space["space_id"], date, body.content, space["owner_id"])
     return {"ok": True}
 
 
 @api_router.put("/backlog")
-async def save_backlog(body: BacklogInput, user: dict = Depends(get_current_user)):
+async def save_backlog(
+    body: BacklogInput,
+    space_id: Optional[str] = None,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_write_access(space)
     items = [i.model_dump() for i in body.items]
     await db.backlog.update_one(
-        {"user_id": user["user_id"]},
+        {"space_id": space["space_id"]},
         {
             "$set": {
                 "items": items,
+                "user_id": space["owner_id"],
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
         },
@@ -1013,7 +1172,13 @@ async def save_backlog(body: BacklogInput, user: dict = Depends(get_current_user
 
 
 @api_router.put("/settings")
-async def save_settings(body: SettingsInput, user: dict = Depends(get_current_user)):
+async def save_settings(
+    body: SettingsInput,
+    space_id: Optional[str] = None,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_write_access(space)
     if body.interval_mode not in ("daily", "weekly", "custom"):
         raise HTTPException(status_code=400, detail="Invalid interval mode")
     weekdays = sorted({d for d in body.carry_weekdays if 0 <= d <= 6})
@@ -1024,7 +1189,9 @@ async def save_settings(body: SettingsInput, user: dict = Depends(get_current_us
         "interval_days": max(1, body.interval_days),
     }
     await db.settings.update_one(
-        {"user_id": user["user_id"]}, {"$set": update}, upsert=True
+        {"space_id": space["space_id"]},
+        {"$set": {**update, "user_id": space["owner_id"]}},
+        upsert=True,
     )
     return update
 
@@ -1042,7 +1209,20 @@ async def startup():
     await db.users.create_index("email", unique=True)
     await db.users.create_index("user_id")
     await db.user_sessions.create_index("session_token")
-    await db.days.create_index([("user_id", 1), ("date", 1)], unique=True)
+    await db.spaces.create_index("space_id", unique=True)
+    await db.spaces.create_index(
+        [("owner_id", 1)],
+        unique=True,
+        partialFilterExpression={"is_default": True},
+    )
+    await db.space_members.create_index(
+        [("space_id", 1), ("user_id", 1)], unique=True
+    )
+    await db.space_members.create_index("user_id")
+    day_indexes = await db.days.index_information()
+    if "user_id_1_date_1" in day_indexes:
+        await db.days.drop_index("user_id_1_date_1")
+
     admin_email = os.environ.get("ADMIN_EMAIL")
     admin_password = os.environ.get("ADMIN_PASSWORD")
     if admin_email and admin_password:
@@ -1064,6 +1244,14 @@ async def startup():
                 {"email": admin_email},
                 {"$set": {"password_hash": hash_password(admin_password)}},
             )
+
+    users = await db.users.find({}, {"_id": 0, "user_id": 1}).to_list(None)
+    for existing_user in users:
+        await ensure_personal_space(existing_user["user_id"])
+
+    await db.days.create_index([("space_id", 1), ("date", 1)], unique=True)
+    await db.backlog.create_index("space_id", unique=True)
+    await db.settings.create_index("space_id", unique=True)
 
 
 @app.on_event("shutdown")

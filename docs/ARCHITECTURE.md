@@ -17,7 +17,8 @@
 - `components/FileEditor.jsx` — the single‑file view (all days in one textarea) with
   multi‑line Task/Note/Section conversion.
 - `components/BacklogPanel.jsx` — backlog list + drop target.
-- `components/Header.jsx` — nav, view toggle, save status, search, help, settings, user menu.
+- `components/Header.jsx` — nav, Space switcher/creation, view toggle, save status, search,
+  help, settings, user menu.
 - `components/SettingsDialog.jsx`, `components/HelpSheet.jsx`.
 - `context/AuthContext.jsx` — auth state via `/api/auth/me`.
 - `lib/parser.js` — the text model: `parseContent`/`serializeLines`, `parseBlocks`/`groupEnd`
@@ -39,7 +40,11 @@ that carries over, archives to the backlog and drags together.
   `user_sessions`) or a JWT `access_token`; both delivered as httpOnly cookies (Bearer header
   fallback). `/api/auth/{register,login,logout,me,session}`.
 - **Board**: `GET /api/board?date=YYYY-MM-DD` runs carry‑over then returns all days, backlog
-  and settings. `PUT /api/days/{date}`, `PUT /api/backlog`, `PUT /api/settings`.
+  and settings for the requested `space_id`. `GET/POST /api/spaces` lists and creates Spaces;
+  `PUT /api/days/{date}`, `PUT /api/backlog`, and `PUT /api/settings` also accept `space_id`.
+- **Space access**: days, backlog, and settings are keyed by `space_id`. `space_members`
+  grants membership and stores owner/editor/viewer roles, providing the foundation for future
+  sharing. Existing user-scoped data is migrated into each user's default Personal Space.
 - **Carry‑over** (`run_rollover` + `split_open_tasks`): moves open task groups from every
   day before `today` into `today`, honouring `rollover_enabled`, `carry_weekdays`,
   `interval_mode`/`interval_days`, and guarded to run at most once per day via
