@@ -43,8 +43,14 @@ that carries over, archives to the backlog and drags together.
   and settings for the requested `space_id`. `GET/POST /api/spaces` lists and creates Spaces;
   `PUT /api/days/{date}`, `PUT /api/backlog`, and `PUT /api/settings` also accept `space_id`.
 - **Space access**: days, backlog, and settings are keyed by `space_id`. `space_members`
-  grants membership and stores owner/editor/viewer roles, providing the foundation for future
-  sharing. Existing user-scoped data is migrated into each user's default Personal Space.
+  grants owner/editor/viewer membership. Owners can add registered users directly or email
+  expiring, hashed-token invitations to new users; invitation links are claimed after login or
+  registration. Existing user-scoped data is migrated into each user's default Personal Space.
+- **Invitations**: configure SMTP with `SMTP_HOST`, `SMTP_FROM_EMAIL`, and optional
+  `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_PORT`, and `SMTP_USE_TLS` to send invite emails.
+  SMTP is optional at startup; inviting an unknown email without valid settings returns HTTP
+  503 before storing an invitation. SMTP delivery failures return HTTP 502 and roll back the
+  newly issued invite.
 - **Carry‑over** (`run_rollover` + `split_open_tasks`): moves open task groups from every
   day before `today` into `today`, honouring `rollover_enabled`, `carry_weekdays`,
   `interval_mode`/`interval_days`, and guarded to run at most once per day via

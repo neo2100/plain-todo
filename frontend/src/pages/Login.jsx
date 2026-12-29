@@ -1,21 +1,39 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { formatApiError } from "@/lib/api";
+import { api, formatApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CheckSquare, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 export default function Login() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState("signin");
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const hashInvite = new URLSearchParams(location.hash.replace(/^#/, "")).get("invite");
+  const inviteToken = searchParams.get("invite") || hashInvite;
+  const [mode, setMode] = useState(inviteToken ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    setMode("signup");
+    api.post("/spaces/invitations/preview", { token: inviteToken })
+      .then(({ data }) => {
+        setEmail(data.email);
+        toast(`You're invited to join ${data.space_name}`);
+      })
+      .catch((err) => {
+        setError(formatApiError(err.response?.data?.detail));
+      });
+  }, [inviteToken]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -24,6 +42,11 @@ export default function Login() {
     try {
       if (mode === "signin") await login(email, password);
       else await register(email, password, name);
+      if (inviteToken) {
+        await api.post("/spaces/invitations/accept", { token: inviteToken });
+        sessionStorage.removeItem("pt_space_invite_token");
+        toast.success("You joined the shared Space");
+      }
       navigate("/", { replace: true });
     } catch (err) {
       setError(formatApiError(err.response?.data?.detail) || err.message);
@@ -33,6 +56,7 @@ export default function Login() {
   };
 
   const googleLogin = () => {
+    if (inviteToken) sessionStorage.setItem("pt_space_invite_token", inviteToken);
     window.location.href = `${process.env.REACT_APP_BACKEND_URL}/api/auth/google/login`;
   };
 
@@ -72,10 +96,12 @@ export default function Login() {
           </div>
 
           <h2 className="font-cabinet font-bold text-2xl tracking-tight">
-            {mode === "signin" ? "Welcome back" : "Create your canvas"}
+            {inviteToken ? "Accept Space invitation" : mode === "signin" ? "Welcome back" : "Create your canvas"}
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
-            {mode === "signin" ? "Sign in to your todo canvas." : "Start a fresh, private canvas."}
+            {inviteToken
+              ? "Create an account or sign in with the invited email to join this Space."
+              : mode === "signin" ? "Sign in to your todo canvas." : "Start a fresh, private canvas."}
           </p>
 
           <form onSubmit={submit} className="mt-8 space-y-4">
@@ -87,7 +113,7 @@ export default function Login() {
             )}
             <div className="space-y-1.5">
               <Label htmlFor="email" className="text-xs font-mono uppercase tracking-wide text-muted-foreground">Email</Label>
-              <Input id="email" data-testid="email-input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="rounded-none font-mono" />
+              <Input id="email" data-testid="email-input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" readOnly={Boolean(inviteToken && email)} className="rounded-none font-mono" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="password" className="text-xs font-mono uppercase tracking-wide text-muted-foreground">Password</Label>

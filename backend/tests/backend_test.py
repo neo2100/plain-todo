@@ -2,6 +2,7 @@
 import os
 import re
 import uuid
+import hashlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -350,6 +351,96 @@ class TestSpaces:
             db.days.delete_many({"space_id": {"$in": space_ids}})
             db.backlog.delete_many({"space_id": {"$in": space_ids}})
             db.settings.delete_many({"space_id": {"$in": space_ids}})
+            db.space_members.delete_many(
+                {
+                    "$or": [
+                        {"user_id": {"$in": user_ids}},
+                        {"space_id": {"$in": space_ids}},
+                    ]
+                }
+            )
+            db.spaces.delete_many({"space_id": {"$in": space_ids}})
+            db.users.delete_many({"user_id": {"$in": user_ids}})
+            cli.close()
+
+    def test_existing_users_share_immediately_and_invites_are_claimed(self):
+        from pymongo import MongoClient
+
+        be = dotenv_values("/app/backend/.env")
+        cli = MongoClient(be["MONGO_URL"])
+        db = cli[be["DB_NAME"]]
+        sessions = [new_session(), new_session(), new_session()]
+        user_ids = []
+        space_ids = []
+        try:
+            for index, session in enumerate(sessions):
+                email = f"TEST_share_{index}_{uuid.uuid4().hex[:8]}@example.com"
+                response = session.post(
+                    f"{API}/auth/register",
+                    json={"email": email, "password": "secret1"},
+                )
+                assert response.status_code == 200, response.text
+                user_ids.append(response.json()["user_id"])
+
+            space = sessions[0].post(
+                f"{API}/spaces", json={"name": "TEST shared space"}
+            ).json()
+            space_ids.append(space["space_id"])
+            shared = sessions[0].post(
+                f"{API}/spaces/{space['space_id']}/share",
+                json={"email": sessions[1].get(f"{API}/auth/me").json()["email"]},
+            )
+            assert shared.status_code == 200, shared.text
+            assert shared.json()["status"] == "shared"
+            spaces = sessions[1].get(f"{API}/spaces").json()["spaces"]
+            assert any(item["space_id"] == space["space_id"] for item in spaces)
+            shared_space = next(
+                item for item in spaces if item["space_id"] == space["space_id"]
+            )
+            assert shared_space["role"] == "editor"
+            assert sessions[1].get(
+                f"{API}/board",
+                params={"date": today_str(), "space_id": space["space_id"]},
+            ).status_code == 200
+            denied = sessions[1].post(
+                f"{API}/spaces/{space['space_id']}/share",
+                json={"email": sessions[2].get(f"{API}/auth/me").json()["email"]},
+            )
+            assert denied.status_code == 403
+
+            invite_token = uuid.uuid4().hex
+            invite_email = sessions[2].get(f"{API}/auth/me").json()["email"]
+            db.space_invitations.insert_one({
+                "space_id": space["space_id"],
+                "email": invite_email,
+                "invited_by": user_ids[0],
+                "token_hash": hashlib.sha256(invite_token.encode()).hexdigest(),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+            })
+            preview = sessions[2].post(
+                f"{API}/spaces/invitations/preview", json={"token": invite_token}
+            )
+            assert preview.status_code == 200, preview.text
+            assert preview.json()["email"] == invite_email
+            accepted = sessions[2].post(
+                f"{API}/spaces/invitations/accept", json={"token": invite_token}
+            )
+            assert accepted.status_code == 200, accepted.text
+            assert accepted.json()["space_id"] == space["space_id"]
+            assert sessions[2].get(
+                f"{API}/board",
+                params={"date": today_str(), "space_id": space["space_id"]},
+            ).status_code == 200
+        finally:
+            owned_spaces = list(
+                db.spaces.find({"owner_id": {"$in": user_ids}}, {"space_id": 1})
+            )
+            space_ids.extend(item["space_id"] for item in owned_spaces)
+            db.days.delete_many({"space_id": {"$in": space_ids}})
+            db.backlog.delete_many({"space_id": {"$in": space_ids}})
+            db.settings.delete_many({"space_id": {"$in": space_ids}})
+            db.space_invitations.delete_many({"space_id": {"$in": space_ids}})
             db.space_members.delete_many(
                 {
                     "$or": [

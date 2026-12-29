@@ -30,11 +30,20 @@ export default function AuthCallback() {
           { headers: { "X-Session-ID": sessionId } }
         );
         setUser(data);
+        const inviteToken = sessionStorage.getItem("pt_space_invite_token");
+        if (inviteToken) {
+          await api.post("/spaces/invitations/accept", { token: inviteToken });
+          sessionStorage.removeItem("pt_space_invite_token");
+        }
         window.history.replaceState(null, "", "/");
         navigate("/", { replace: true });
       } catch (e) {
-        setError("Sign-in failed. Please try again.");
-        setTimeout(() => navigate("/login", { replace: true }), 1500);
+        setError(e.response?.data?.detail || "Sign-in failed. Please try again.");
+        const inviteToken = sessionStorage.getItem("pt_space_invite_token");
+        const path = inviteToken
+          ? `/login#invite=${encodeURIComponent(inviteToken)}`
+          : "/login";
+        setTimeout(() => navigate(path, { replace: true }), 1500);
       }
     })();
   }, [location.hash, navigate, setUser]);
