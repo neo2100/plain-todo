@@ -2,11 +2,18 @@ import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import {
   CheckSquare, Sun, Moon, Settings, LogOut, Search, PanelRight, ListChecks, CalendarPlus,
-  FileText, HelpCircle, Github, Check, Loader2, AlertCircle,
+  FileText, HelpCircle, Github, Check, Loader2, AlertCircle, Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
@@ -18,12 +25,31 @@ function toDateStr(d) {
 export default function Header({
   user, onLogout, viewMode, setViewMode, onOpenSettings, onOpenHelp, onAddDay, today,
   search, setSearch, saveStatus, onRetrySave, onOpenBacklog,
+  spaces = [], activeSpaceId, onSwitchSpace, onCreateSpace,
 }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
+  const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
+  const [spaceName, setSpaceName] = useState("");
+  const [creatingSpace, setCreatingSpace] = useState(false);
   useEffect(() => setMounted(true), []);
   const isDark = resolvedTheme === "dark";
+
+  const submitSpace = async (event) => {
+    event.preventDefault();
+    const name = spaceName.trim();
+    if (!name || creatingSpace) return;
+    setCreatingSpace(true);
+    try {
+      const created = await onCreateSpace(name);
+      if (created === false) return;
+      setSpaceName("");
+      setCreateSpaceOpen(false);
+    } finally {
+      setCreatingSpace(false);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-50 h-16 bg-background border-b border-border flex items-center px-4 sm:px-6 gap-3">
@@ -44,6 +70,31 @@ export default function Header({
       </div>
 
       <div className="flex items-center gap-1 flex-shrink-0">
+        <div className="flex items-center gap-1">
+          <Select value={activeSpaceId || ""} onValueChange={onSwitchSpace}>
+            <SelectTrigger data-testid="space-switcher" className="h-9 w-[92px] sm:w-40 rounded-none text-xs">
+              <SelectValue placeholder="Choose Space" />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {spaces.map((space) => (
+                <SelectItem key={space.space_id} value={space.space_id}>
+                  {space.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            data-testid="create-space-btn"
+            onClick={() => setCreateSpaceOpen(true)}
+            variant="ghost"
+            size="icon"
+            className="rounded-none"
+            title="Create a Space"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.5} />
+          </Button>
+        </div>
+
         {/* View toggle */}
         <div className="flex items-center border border-border">
           <button
@@ -136,6 +187,33 @@ export default function Header({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <Dialog open={createSpaceOpen} onOpenChange={setCreateSpaceOpen}>
+        <DialogContent className="rounded-none">
+          <DialogHeader>
+            <DialogTitle>Create a Space</DialogTitle>
+            <DialogDescription>
+              Keep a separate set of daily tasks, backlog, and rollover settings.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitSpace} className="space-y-4">
+            <Input
+              data-testid="space-name-input"
+              autoFocus
+              maxLength={80}
+              value={spaceName}
+              onChange={(event) => setSpaceName(event.target.value)}
+              placeholder="Space name"
+              required
+            />
+            <DialogFooter>
+              <Button type="submit" disabled={!spaceName.trim() || creatingSpace}>
+                {creatingSpace ? "Creating…" : "Create Space"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </header>
   );
 }

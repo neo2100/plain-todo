@@ -23,12 +23,15 @@ Repo: https://github.com/neo2100/plain-todo/
   are skipped — opening the app on a later date creates today and pulls forward open tasks.
 - **Backlog** — park tasks (side panel on desktop, drawer on mobile); drag a task in, send it
   back to today with one click.
+- **Spaces** — keep separate daily tasks, backlogs, and rollover settings; switch between
+  Spaces from the header or create a new one. Space membership is modeled for future sharing.
 - **Drag & drop** — reorder within a day, move a task to another day, or drop it on the
   Backlog (mouse + touch).
 - **Inline conversion** — start a line with `- `, `# ` or `[] ` to convert it live; select
   multiple lines in the single‑file view and bulk‑convert to Task / Note / Section.
 - **Add past days** via a calendar picker.
-- **Auth** — email/password (JWT) **and** Google sign‑in; every user has a private canvas.
+- **Auth** — email/password (JWT) **and** Google sign‑in; each user starts with a private
+  Personal Space.
 - **Autosave** with an honest status indicator (Saving… / Saved / Retry) — never a false alarm.
 - **Light/dark** theme (follows the system by default) and installable PWA (offline shell).
 
