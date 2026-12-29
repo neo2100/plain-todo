@@ -74,7 +74,7 @@ docker compose up --build
 Backend:
 ```bash
 cd backend
-pip install -r requirements.txt --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
+pip install --require-hashes -r requirements.lock
 # .env: MONGO_URL, DB_NAME, JWT_SECRET, CORS_ORIGINS, FRONTEND_URL, ADMIN_EMAIL, ADMIN_PASSWORD
 uvicorn server:app --host 0.0.0.0 --port 8001
 ```
@@ -82,7 +82,7 @@ uvicorn server:app --host 0.0.0.0 --port 8001
 Frontend:
 ```bash
 cd frontend
-yarn install
+yarn install --frozen-lockfile
 # .env: REACT_APP_BACKEND_URL=http://localhost:8001
 yarn start
 ```
