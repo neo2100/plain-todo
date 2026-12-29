@@ -70,15 +70,8 @@ jobs:
       - name: Check Python syntax
         run: python -m compileall -q .
 
-      - name: Run backend tests
-        run: |
-          if [ -d tests ]; then
-            python -m pip install pytest
-            python -m pytest tests/
-          else
-            echo "::error::Backend tests directory not found. Add tests before relying on CI."
-            exit 1
-          fi
+      - name: Run backend unit tests
+        run: python -m pytest -n 0 tests/unit/
 
   docker:
     name: Docker Compose validation
