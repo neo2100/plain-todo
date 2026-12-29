@@ -1,7 +1,7 @@
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import {
-  CheckSquare, Sun, Moon, Settings, LogOut, Search, PanelRight, ListChecks, CalendarPlus,
+  CheckSquare, Sun, Moon, Settings, LogOut, Search, PanelRight, ListChecks, CalendarPlus, RefreshCw,
   FileText, HelpCircle, Github, Check, Loader2, AlertCircle, Plus, MailPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -195,8 +195,16 @@ export default function Header({
           <HelpCircle className="h-4 w-4" strokeWidth={1.5} />
         </Button>
 
-        <Button data-testid="settings-btn" onClick={onOpenSettings} variant="ghost" size="icon" className="rounded-none">
-          <Settings className="h-4 w-4" strokeWidth={1.5} />
+        <Button
+          data-testid="reload-btn"
+          onClick={() => window.location.reload()}
+          variant="ghost"
+          size="icon"
+          className="rounded-none"
+          title="Reload app"
+          aria-label="Reload app"
+        >
+          <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
         </Button>
 
         <DropdownMenu>
@@ -208,6 +216,9 @@ export default function Header({
           <DropdownMenuContent align="end" className="rounded-none w-56">
             <DropdownMenuLabel className="font-mono text-xs truncate">{user?.email}</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem data-testid="settings-btn" onClick={onOpenSettings} className="rounded-none cursor-pointer">
+              <Settings className="h-4 w-4 mr-2" strokeWidth={1.5} /> Settings
+            </DropdownMenuItem>
             <DropdownMenuItem asChild className="rounded-none cursor-pointer">
               <a href="https://github.com/neo2100/plain-todo/" target="_blank" rel="noreferrer" data-testid="menu-github-link">
                 <Github className="h-4 w-4 mr-2" strokeWidth={1.5} /> GitHub repo
