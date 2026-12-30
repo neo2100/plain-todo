@@ -51,10 +51,11 @@ that carries over, archives to the backlog and drags together.
   SMTP is optional at startup; inviting an unknown email without valid settings returns HTTP
   503 before storing an invitation. SMTP delivery failures return HTTP 502 and roll back the
   newly issued invite.
-- **Carry‑over** (`run_rollover` + `split_open_tasks`): moves open task groups from every
-  day before `today` into `today`, honouring `rollover_enabled`, `carry_weekdays`,
-  `interval_mode`/`interval_days`, and guarded to run at most once per day via
-  `settings.last_rollover_date`.
+- **Carry‑over** (`maybe_roll_over` + `roll_over`): copies open task groups from saved days
+  into `today`, honouring `rollover_enabled`, `carry_weekdays`, and
+  `interval_mode`/`interval_days`. If the most recent saved day predates the configured scan
+  window, the window extends back to it so empty date gaps do not hide tasks.
+  `settings.last_rollover_date` prevents running more than once per day.
 
 ## Auth flows
 - **Email/password**: bcrypt hashes; JWT (7‑day) set as `access_token` httpOnly cookie.
