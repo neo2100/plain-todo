@@ -617,6 +617,23 @@ async def roll_over(space_id: str, owner_id: str, today: str, days: int):
 
     start_dt = today_dt - timedelta(days=days)
 
+    # A user may not open the board every day. Extend the window to the most
+    # recent saved day so an empty date gap does not hide the last day's tasks.
+    latest_day = await db.days.find_one(
+        {
+            "space_id": space_id,
+            "date": {"$lt": today},
+        },
+        {
+            "_id": 0,
+            "date": 1,
+        },
+        sort=[("date", -1)],
+    )
+    if latest_day and latest_day["date"] < start_dt.strftime("%Y-%m-%d"):
+        start_dt = datetime.strptime(latest_day["date"], "%Y-%m-%d")
+        days = (today_dt - start_dt).days
+
     start_date = start_dt.strftime("%Y-%m-%d")
 
     # Get the requested historical window.
