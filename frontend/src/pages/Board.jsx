@@ -50,6 +50,8 @@ export default function Board() {
   const [spaces, setSpaces] = useState([]);
   const [activeSpaceId, setActiveSpaceId] = useState(null);
   const [days, setDays] = useState([]);
+  const [hasMoreDays, setHasMoreDays] = useState(false);
+  const [visibleDayCount, setVisibleDayCount] = useState(1);
   const [backlog, setBacklog] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [viewMode, setViewMode] = useState(() => localStorage.getItem("pt_view") || "rich");
@@ -61,7 +63,12 @@ export default function Board() {
   const saveTimers = useRef({});
   const pending = useRef({});
   const spaceIdRef = useRef(null);
+  const viewModeRef = useRef(viewMode);
+  const canvasRef = useRef(null);
+  const lastScrollTop = useRef(0);
+  const loadingOlderDays = useRef(false);
   const today = localDate(0);
+  viewModeRef.current = viewMode;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -84,9 +91,13 @@ export default function Board() {
   const loadBoard = useCallback(async (spaceId) => {
     setLoading(true);
     try {
-      const { data } = await api.get(`/board`, { params: { date: today, space_id: spaceId } });
+      const { data } = await api.get(`/board`, {
+        params: { date: today, space_id: spaceId, include_all_days: viewModeRef.current === "file" },
+      });
       if (spaceIdRef.current !== spaceId) return;
       setDays(data.days);
+      setHasMoreDays(Boolean(data.has_more_days));
+      setVisibleDayCount(viewModeRef.current === "file" ? data.days.length : 1);
       setBacklog(data.backlog.items || []);
       setSettings({ ...DEFAULT_SETTINGS, ...(data.settings || {}) });
     } catch (e) {
@@ -127,6 +138,92 @@ export default function Board() {
     setSearch("");
     localStorage.setItem(`pt_space_${user?.user_id}`, spaceId);
     await loadBoard(spaceId);
+  };
+
+  const changeViewMode = async (nextMode) => {
+    if (nextMode === viewMode) return;
+    if (nextMode === "file" && hasMoreDays) {
+      const spaceId = spaceIdRef.current;
+      setLoading(true);
+      try {
+        const { data } = await api.get(`/board`, {
+          params: { date: today, space_id: spaceId, include_all_days: true },
+        });
+        if (spaceIdRef.current !== spaceId) return;
+        const currentDays = new Map(days.map((day) => [day.date, day]));
+        const allDays = data.days.map((day) => {
+          const localDay = currentDays.get(day.date);
+          const pendingSave = pending.current[`${spaceId}:${day.date}`];
+          return pendingSave ? { ...day, content: pendingSave.content } : (localDay || day);
+        });
+        currentDays.forEach((day, dayDate) => {
+          if (!allDays.some((loadedDay) => loadedDay.date === dayDate)) allDays.push(day);
+        });
+        allDays.sort((a, b) => (a.date < b.date ? 1 : -1));
+        setDays(allDays);
+        setHasMoreDays(false);
+        setVisibleDayCount(allDays.length);
+        setViewMode(nextMode);
+      } catch (e) {
+        toast.error("Failed to load all days.");
+      } finally {
+        if (spaceIdRef.current === spaceId) setLoading(false);
+      }
+      return;
+    }
+    if (nextMode === "rich") {
+      setVisibleDayCount(1);
+      lastScrollTop.current = 0;
+    }
+    setViewMode(nextMode);
+  };
+
+  const loadPreviousDays = async () => {
+    if (loadingOlderDays.current || !hasMoreDays || days.length === 0) return;
+    const spaceId = spaceIdRef.current;
+    const before = days[days.length - 1].date;
+    loadingOlderDays.current = true;
+    try {
+      const { data } = await api.get(`/board`, {
+        params: { date: today, space_id: spaceId, include_all_days: false, before },
+      });
+      if (spaceIdRef.current !== spaceId) return;
+      setDays((current) => {
+        const dates = new Set(current.map((day) => day.date));
+        return [...current, ...data.days.filter((day) => !dates.has(day.date))]
+          .sort((a, b) => (a.date < b.date ? 1 : -1));
+      });
+      setHasMoreDays(Boolean(data.has_more_days));
+    } catch (e) {
+      toast.error("Failed to load previous days.");
+    } finally {
+      loadingOlderDays.current = false;
+    }
+  };
+
+  const handleCanvasScroll = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const scrollingDown = canvas.scrollTop > lastScrollTop.current;
+    lastScrollTop.current = canvas.scrollTop;
+    if (!scrollingDown || canvas.scrollTop + canvas.clientHeight < canvas.scrollHeight - 300) return;
+    loadMoreVisualDays();
+  };
+
+  const loadMoreVisualDays = () => {
+    if (viewMode === "file") return;
+    if (visibleDayCount < days.length) {
+      setVisibleDayCount(Math.min(visibleDayCount + 20, days.length));
+    } else {
+      loadPreviousDays();
+    }
+  };
+
+  const handleCanvasWheel = (event) => {
+    const canvas = canvasRef.current;
+    if (event.deltaY > 0 && canvas && canvas.scrollHeight <= canvas.clientHeight) {
+      loadMoreVisualDays();
+    }
   };
 
   const createSpace = async (name) => {
@@ -264,6 +361,7 @@ export default function Board() {
   const addDay = (date) => {
     if (days.some((d) => d.date === date)) { toast("That day already exists"); return; }
     setDays((prev) => [...prev, { date, content: "" }].sort((x, y) => (x.date < y.date ? 1 : -1)));
+    if (viewMode !== "file") setVisibleDayCount(days.length + 1);
     safePut(`/days/${date}`, { content: "" });
     toast("Day added");
   };
@@ -343,7 +441,8 @@ export default function Board() {
   }
 
   const q = search.trim().toLowerCase();
-  const visibleDays = q ? days.filter((d) => d.content.toLowerCase().includes(q) || d.date.includes(q)) : days;
+  const displayDays = viewMode === "file" ? days : days.slice(0, visibleDayCount);
+  const visibleDays = q ? displayDays.filter((d) => d.content.toLowerCase().includes(q) || d.date.includes(q)) : displayDays;
 
   return (
     <div className="min-h-screen flex flex-col bg-background relative z-10">
@@ -356,7 +455,7 @@ export default function Board() {
         onShareSpace={shareSpace}
         onLogout={handleLogout}
         viewMode={viewMode}
-        setViewMode={setViewMode}
+        setViewMode={changeViewMode}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
         onAddDay={addDay}
@@ -370,7 +469,13 @@ export default function Board() {
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-          <main className="lg:col-span-8 xl:col-span-9 overflow-y-auto thin-scroll px-5 sm:px-10 lg:px-20 py-10 lg:py-14" data-testid="editor-canvas">
+          <main
+            ref={canvasRef}
+            onScroll={handleCanvasScroll}
+            onWheel={handleCanvasWheel}
+            className="lg:col-span-8 xl:col-span-9 overflow-y-auto thin-scroll px-5 sm:px-10 lg:px-20 py-10 lg:py-14"
+            data-testid="editor-canvas"
+          >
             <div className="max-w-3xl">
               {viewMode === "file" ? (
                 <FileEditor days={days} onSave={saveFileText} />

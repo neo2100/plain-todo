@@ -73,6 +73,29 @@ def content_of(b, date):
 
 # ---------------- add a past day ----------------
 class TestAddPastDay:
+    def test_visual_board_pages_previous_days(self, user):
+        s, _ = user
+        today = today_str()
+        past_dates = [offset_str(-offset) for offset in (3, 8, 15)]
+        for past in past_dates:
+            assert s.put(f"{API}/days/{past}", json={"content": past}).status_code == 200
+
+        visual = s.get(
+            f"{API}/board",
+            params={"date": today, "include_all_days": "false"},
+        )
+        assert visual.status_code == 200, visual.text
+        assert [day["date"] for day in visual.json()["days"]] == [today]
+        assert visual.json()["has_more_days"] is True
+
+        previous = s.get(
+            f"{API}/board",
+            params={"date": today, "include_all_days": "false", "before": today},
+        )
+        assert previous.status_code == 200, previous.text
+        assert [day["date"] for day in previous.json()["days"]] == sorted(past_dates, reverse=True)
+        assert previous.json()["has_more_days"] is False
+
     def test_empty_past_day_upsert_is_returned_by_board(self, user):
         s, _ = user
         past = offset_str(-9)

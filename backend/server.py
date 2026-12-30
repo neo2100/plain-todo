@@ -1262,12 +1262,19 @@ async def create_space(body: SpaceInput, user: dict = Depends(get_current_user))
 async def get_board(
     date: str,
     space_id: Optional[str] = None,
+    include_all_days: bool = True,
+    before: Optional[str] = None,
     user: dict = Depends(get_current_user),
 ):
     if not valid_date(date):
         raise HTTPException(
             status_code=400,
             detail="Invalid date",
+        )
+    if before is not None and not valid_date(before):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid before date",
         )
 
     space = await get_accessible_space(user["user_id"], space_id)
@@ -1307,21 +1314,44 @@ async def get_board(
 
     settings = effective_settings(settings_doc)
 
-    # Get all board days.
-    days = (
-        await db.days.find(
-            {"space_id": sid},
-            {"_id": 0},
-        )
-        .sort("date", -1)
-        .to_list(1000)
-    )
-
     # Always create the current day document on open.
-    if not any(d["date"] == date for d in days):
+    today_doc = await db.days.find_one(
+        {"space_id": sid, "date": date},
+        {"_id": 1},
+    )
+    if not today_doc:
         await _upsert_day(sid, date, "", owner_id)
 
-        days = [{"date": date, "content": ""}] + days
+    has_more_days = False
+    if include_all_days and before is None:
+        days = (
+            await db.days.find(
+                {"space_id": sid},
+                {"_id": 0},
+            )
+            .sort("date", -1)
+            .to_list(1000)
+        )
+    elif before is None:
+        days = await db.days.find(
+            {"space_id": sid, "date": date},
+            {"_id": 0},
+        ).to_list(1)
+        has_more_days = await db.days.find_one(
+            {"space_id": sid, "date": {"$lt": date}},
+            {"_id": 1},
+        ) is not None
+    else:
+        page = (
+            await db.days.find(
+                {"space_id": sid, "date": {"$lt": before}},
+                {"_id": 0},
+            )
+            .sort("date", -1)
+            .to_list(21)
+        )
+        has_more_days = len(page) > 20
+        days = page[:20]
 
     backlog = await db.backlog.find_one(
         {"space_id": sid},
@@ -1337,6 +1367,7 @@ async def get_board(
             }
             for d in days
         ],
+        "has_more_days": has_more_days,
         "backlog": {
             "items": backlog.get("items", []),
         },
