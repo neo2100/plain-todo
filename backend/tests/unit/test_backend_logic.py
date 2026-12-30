@@ -1,8 +1,73 @@
+import asyncio
 from datetime import datetime, timezone
 
 import jwt
 
 import server
+
+
+def test_roll_over_includes_latest_saved_day_across_empty_date_gaps(monkeypatch):
+    class Cursor:
+        def __init__(self, documents):
+            self.documents = documents
+
+        def sort(self, field, direction):
+            self.documents.sort(
+                key=lambda document: document[field],
+                reverse=direction < 0,
+            )
+            return self
+
+        async def to_list(self, length):
+            return self.documents[:length]
+
+    class Days:
+        def __init__(self):
+            self.documents = [
+                {"date": "2026-12-20", "content": "[ ] Last used task"},
+            ]
+
+        def find_one(self, query, projection, sort=None):
+            date_filter = query["date"]
+            if "$lt" not in date_filter:
+                return next(
+                    (
+                        document
+                        for document in self.documents
+                        if document["date"] == date_filter
+                    ),
+                    None,
+                )
+            cutoff = date_filter["$lt"]
+            return max(
+                (document for document in self.documents if document["date"] < cutoff),
+                key=lambda document: document["date"],
+                default=None,
+            )
+
+        def find(self, query, projection):
+            date_range = query["date"]
+            return Cursor([
+                document
+                for document in self.documents
+                if date_range["$gte"] <= document["date"] < date_range["$lt"]
+            ])
+
+    class Database:
+        days = Days()
+
+    saved = {}
+
+    async def save_day(space_id, date, content, owner_id):
+        saved.update(date=date, content=content)
+
+    monkeypatch.setattr(server, "db", Database())
+    monkeypatch.setattr(server, "_upsert_day", save_day)
+
+    result = asyncio.run(server.roll_over("space", "owner", "2026-12-30", 1))
+
+    assert result == {"rolled_over": True, "days": 10, "tasks_added": 1}
+    assert saved == {"date": "2026-12-30", "content": "[ ] Last used task"}
 
 
 def test_extract_open_task_blocks_keeps_subtasks_and_notes():

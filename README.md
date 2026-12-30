@@ -19,8 +19,9 @@ Repo: https://github.com/neo2100/plain-todo/
 - **Checkbox cascade** — checking a parent checks its sub‑tasks; a parent auto‑checks when
   all its children are done (unchecking stays independent).
 - **Auto carry‑over** — unfinished tasks roll to the next day. Configurable: enable/disable,
-  choose which weekdays to carry onto, and frequency (daily / weekly / every N days). Gaps
-  are skipped — opening the app on a later date creates today and pulls forward open tasks.
+  choose which weekdays to carry onto, and frequency (daily / weekly / every N days). Empty
+  date gaps are skipped — opening after a gap carries open tasks forward from the most recent
+  saved day without creating entries for the missing dates.
 - **Backlog** — park tasks (side panel on desktop, drawer on mobile); drag a task in, send it
   back to today with one click.
 - **Spaces** — keep separate daily tasks, backlogs, and rollover settings; switch between
