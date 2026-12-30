@@ -7,7 +7,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, Archive, ExternalLink, GripVertical, Hash } from "lucide-react";
+import { Plus, Archive, ExternalLink, GripVertical, Hash, Trash2 } from "lucide-react";
 
 const MAX_INDENT = 6;
 
@@ -35,6 +35,8 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
   const [lines, setLines] = useState(() => parseContent(content));
   const inputsRef = useRef([]);
   const focusTarget = useRef(null);
+  const touchStart = useRef(null);
+  const [revealedDeleteIndex, setRevealedDeleteIndex] = useState(null);
   const { setNodeRef: setDayDropRef, isOver: isDayOver } = useDroppable({ id: `day:${date}`, data: { date, type: "day" } });
 
   useEffect(() => {
@@ -55,6 +57,21 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
   });
 
   const commit = (next) => { setLines(next); onChange(serializeLines(next)); };
+
+  const handleTaskTouchStart = (e) => {
+    const touch = e.touches[0];
+    touchStart.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTaskTouchEnd = (e, i) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start) return;
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (dx < -48 && Math.abs(dx) > Math.abs(dy)) setRevealedDeleteIndex(i);
+  };
 
   const updateText = (i, text, caret = null) => {
     const cur = lines[i];
@@ -137,7 +154,16 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
     } else if (e.key === "Backspace") {
       const pos = el.selectionStart ?? 0;
       if (pos === 0) {
-        if (lines[i].text === "" && lines.length > 1) { e.preventDefault(); removeLine(i); }
+        if (lines[i].type === "task") {
+          e.preventDefault();
+          if (el.value === "") {
+            removeLine(i, false);
+            setRevealedDeleteIndex(null);
+          } else {
+            updateText(i, "");
+            focusTarget.current = { index: i, pos: 0 };
+          }
+        } else if (lines[i].text === "" && lines.length > 1) { e.preventDefault(); removeLine(i); }
         else if (i > 0) {
           e.preventDefault();
           const next = lines.slice();
@@ -212,7 +238,12 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
       );
     }
     return (
-      <div className="group flex items-start gap-2.5" style={{ paddingLeft: `${(line.indent || 0) * 22}px` }}>
+      <div
+        className="group flex items-start gap-2.5"
+        style={{ paddingLeft: `${(line.indent || 0) * 22}px` }}
+        onTouchStart={line.type === "task" ? handleTaskTouchStart : undefined}
+        onTouchEnd={line.type === "task" ? (e) => handleTaskTouchEnd(e, i) : undefined}
+      >
         <div className="pt-[3px] w-4 flex-shrink-0 flex justify-center">
           {line.type === "task" ? (
             <Checkbox
@@ -249,6 +280,21 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
           {line.type === "task" && onMoveToBacklog && (
             <button data-testid="move-to-backlog-btn" onClick={() => moveGroupToBacklog(i)} className="text-muted-foreground hover:text-foreground" title="Move to backlog">
               <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </button>
+          )}
+          {line.type === "task" && revealedDeleteIndex === i && (
+            <button
+              data-testid="delete-task-btn"
+              onClick={() => {
+                removeLine(i, false);
+                setRevealedDeleteIndex(null);
+              }}
+              className="inline-flex items-center gap-1 text-destructive hover:text-destructive/80"
+              title="Delete task"
+              aria-label="Delete task"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span className="text-xs">Delete</span>
             </button>
           )}
         </div>
