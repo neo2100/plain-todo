@@ -30,6 +30,8 @@ const DEFAULT_SETTINGS = {
   interval_days: 1,
 };
 
+const AUTOSAVE_DEBOUNCE_MS = 1200;
+
 function DayHeader({ date }) {
   const d = parseISO(date);
   const label = format(d, "EEE, dd MMM yyyy");
@@ -261,6 +263,7 @@ export default function Board() {
     if (!pendingSave) return;
     const { date, spaceId, content } = pendingSave;
     const config = { params: { space_id: spaceId } };
+    setSaveStatus("saving");
     try {
       await api.put(`/days/${date}`, { content }, config);
     } catch (e) {
@@ -290,9 +293,8 @@ export default function Board() {
     if (!spaceId) return;
     const key = `${spaceId}:${date}`;
     pending.current[key] = { date, spaceId, content };
-    setSaveStatus("saving");
     clearTimeout(saveTimers.current[key]);
-    saveTimers.current[key] = setTimeout(() => flushDate(key), 600);
+    saveTimers.current[key] = setTimeout(() => flushDate(key), AUTOSAVE_DEBOUNCE_MS);
   };
 
   const retrySaves = () => {

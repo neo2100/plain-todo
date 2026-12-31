@@ -64,7 +64,7 @@ that carries over, archives to the backlog and drags together.
   set as an httpOnly cookie.
 
 ## Autosave
-The frontend coalesces edits per day (600 ms debounce), retries once on failure, and reports
+The frontend coalesces edits per day (1.2 s debounce), retries once on failure, and reports
 `Saving… / Saved / Retry` — so a transient network blip never shows a false "save failed".
 The backend day upsert is race‑safe against the concurrent carry‑over write
 (`DuplicateKeyError` fallback).
