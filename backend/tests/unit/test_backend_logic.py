@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import jwt
 
@@ -217,12 +217,13 @@ def test_password_hash_verifies_password_and_rejects_mismatch():
 
 
 def test_access_token_has_expected_subject_email_type_and_expiration():
+    issued_at = datetime.now(timezone.utc)
     token = server.create_access_token("user_123", "user@example.com")
     payload = jwt.decode(token, server.get_jwt_secret(), algorithms=["HS256"])
 
     assert payload["sub"] == "user_123"
     assert payload["email"] == "user@example.com"
     assert payload["type"] == "access"
-    assert datetime.fromtimestamp(payload["exp"], timezone.utc) > datetime.now(
-        timezone.utc
-    )
+    expires_at = datetime.fromtimestamp(payload["exp"], timezone.utc)
+    assert expires_at > issued_at
+    assert expires_at <= issued_at + timedelta(seconds=server.JWT_ACCESS_TOKEN_TTL_SECONDS)

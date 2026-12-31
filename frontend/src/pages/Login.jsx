@@ -9,7 +9,7 @@ import { CheckSquare, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Login() {
-  const { login, register } = useAuth();
+  const { login, register, sessionExpired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -103,6 +103,11 @@ export default function Login() {
               ? "Create an account or sign in with the invited email to join this Space."
               : mode === "signin" ? "Sign in to your todo canvas." : "Start a fresh, private canvas."}
           </p>
+          {sessionExpired && (
+            <p role="status" className="mt-4 text-sm text-muted-foreground font-mono">
+              Your session is expiring or has expired. Sign in again to continue.
+            </p>
+          )}
 
           <form onSubmit={submit} className="mt-8 space-y-4">
             {mode === "signup" && (
