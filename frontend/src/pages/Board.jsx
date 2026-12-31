@@ -26,6 +26,7 @@ function localDate(offsetDays = 0) {
 const DEFAULT_SETTINGS = {
   rollover_enabled: true,
   carry_weekdays: [0, 1, 2, 3, 4, 5, 6],
+  carry_completed: false,
   interval_mode: "daily",
   interval_days: 1,
 };
@@ -228,22 +229,22 @@ export default function Board() {
     }
   };
 
-  const createSpace = async (name) => {
+  const createSpace = async (spaceConfig) => {
     try {
-      const { data } = await api.post("/spaces", { name });
+      const { data } = await api.post("/spaces", spaceConfig);
       setSpaces((previous) => [...previous, data]);
       await switchSpace(data.space_id);
       toast.success(`Created ${data.name}`);
-      return true;
+      return data;
     } catch (e) {
       toast.error("Failed to create Space.");
       return false;
     }
   };
 
-  const shareSpace = async (email) => {
+  const shareSpace = async (email, spaceId = activeSpaceId) => {
     try {
-      const { data } = await api.post(`/spaces/${activeSpaceId}/share`, { email });
+      const { data } = await api.post(`/spaces/${spaceId}/share`, { email });
       if (data.status === "invited") {
         toast.success(`Invitation sent to ${data.email}`);
       } else {

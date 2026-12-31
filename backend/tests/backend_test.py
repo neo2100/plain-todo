@@ -207,7 +207,7 @@ class TestBoard:
         assert any(x["date"] == t for x in d["days"])
         assert "items" in d["backlog"]
         assert set(d["settings"].keys()) == {
-            "rollover_enabled", "carry_weekdays", "interval_mode", "interval_days"}
+            "rollover_enabled", "carry_weekdays", "carry_completed", "interval_mode", "interval_days"}
         assert d["settings"]["interval_mode"] in ("daily", "weekly", "custom")
         for day in d["days"]:
             assert set(day.keys()) == {"date", "content"}
@@ -261,6 +261,7 @@ class TestBoard:
         board = auth_client.get(f"{API}/board", params={"date": today_str()}).json()
         assert board["settings"]["interval_days"] == 3
         assert board["settings"]["carry_weekdays"] == [0, 1, 2, 3, 4]
+        assert board["settings"]["carry_completed"] is False
         bad = auth_client.put(f"{API}/settings", json={**payload, "interval_mode": "monthly"})
         assert bad.status_code == 400
         auth_client.put(f"{API}/settings", json={"rollover_enabled": True,

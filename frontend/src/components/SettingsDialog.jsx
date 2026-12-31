@@ -45,6 +45,18 @@ export default function SettingsDialog({ open, onOpenChange, settings, onChange 
             />
           </div>
 
+          <div className="flex items-center justify-between">
+            <div>
+              <Label className="text-sm font-medium">Carry over completed tasks</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">Include checked tasks when moving tasks to a new day.</p>
+            </div>
+            <Switch
+              data-testid="carry-completed-switch"
+              checked={settings.carry_completed}
+              onCheckedChange={(v) => set({ carry_completed: v })}
+            />
+          </div>
+
           <div className={settings.rollover_enabled ? "" : "opacity-40 pointer-events-none"}>
             <Label className="text-xs font-mono uppercase tracking-wide text-muted-foreground">Frequency</Label>
             <div className="mt-3 space-y-2">
