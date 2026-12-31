@@ -11,7 +11,7 @@ const SHORTCUTS = [
   { k: "Tab", d: "Indent — make it a sub-item" },
   { k: "Shift + Tab", d: "Outdent one level" },
   { k: "Backspace (task)", d: "Clear the task, then press again to delete its line" },
-  { k: "Swipe left (task)", d: "Reveal the Delete button" },
+  { k: "Delete icon (task)", d: "Delete the task line" },
   { k: "Backspace (empty line)", d: "Merge into the line above" },
   { k: "+ (hover a row)", d: "Insert a new line right below" },
   { k: "Drag handle ⠿", d: "Reorder, move to another day, or drop onto the Backlog" },

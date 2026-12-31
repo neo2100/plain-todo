@@ -35,8 +35,6 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
   const [lines, setLines] = useState(() => parseContent(content));
   const inputsRef = useRef([]);
   const focusTarget = useRef(null);
-  const touchStart = useRef(null);
-  const [revealedDeleteIndex, setRevealedDeleteIndex] = useState(null);
   const { setNodeRef: setDayDropRef, isOver: isDayOver } = useDroppable({ id: `day:${date}`, data: { date, type: "day" } });
 
   useEffect(() => {
@@ -57,24 +55,6 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
   });
 
   const commit = (next) => { setLines(next); onChange(serializeLines(next)); };
-
-  const handleTaskTouchStart = (e, i) => {
-    const touch = e.touches[0];
-    touchStart.current = { x: touch.clientX, y: touch.clientY };
-    setRevealedDeleteIndex((current) => current === i ? current : null);
-  };
-
-  const handleTaskTouchEnd = (e, i) => {
-    const start = touchStart.current;
-    touchStart.current = null;
-    if (!start) return;
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - start.x;
-    const dy = touch.clientY - start.y;
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
-      setRevealedDeleteIndex(dx < 0 ? i : null);
-    }
-  };
 
   const updateText = (i, text, caret = null) => {
     const cur = lines[i];
@@ -156,8 +136,9 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
       focusTarget.current = { index: i + 1, pos: 0 };
       commit(next);
     } else if (e.key === "Backspace") {
-      const pos = el.selectionStart ?? 0;
-      if (pos === 0) {
+      const selectionStart = el.selectionStart ?? 0;
+      const selectionEnd = el.selectionEnd ?? selectionStart;
+      if (selectionStart === 0 && selectionEnd === 0) {
         if (lines[i].type === "task" && el.value === "") {
           e.preventDefault();
           removeLine(i);
@@ -232,7 +213,6 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
             value={line.text}
             onChange={(e) => updateText(i, e.target.value, e.target.selectionStart)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            onFocus={() => setRevealedDeleteIndex(null)}
             className="editor-input text-sm leading-6 py-1 h-6"
           />
         </div>
@@ -242,8 +222,6 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
       <div
         className="group flex items-start gap-2.5"
         style={{ paddingLeft: `${(line.indent || 0) * 22}px` }}
-        onTouchStart={line.type === "task" ? (e) => handleTaskTouchStart(e, i) : undefined}
-        onTouchEnd={line.type === "task" ? (e) => handleTaskTouchEnd(e, i) : undefined}
       >
         <div className="pt-[3px] w-4 flex-shrink-0 flex justify-center">
           {line.type === "task" ? (
@@ -265,7 +243,6 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
           value={line.text}
           onChange={(e) => updateText(i, e.target.value, e.target.selectionStart)}
           onKeyDown={(e) => onKeyDown(e, i)}
-          onFocus={() => setRevealedDeleteIndex((current) => current === i ? current : null)}
           spellCheck={false}
           placeholder={line.type === "task" ? "task…" : line.type === "bullet" ? "note…" : ""}
           className={`editor-input text-sm leading-6 py-0.5 ${line.type === "task" && line.done ? "line-through text-muted-foreground/60" : "text-foreground"}`}
@@ -289,14 +266,8 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
               data-testid="delete-task-btn"
               onClick={() => {
                 removeLine(i);
-                setRevealedDeleteIndex(null);
               }}
-              onFocus={() => setRevealedDeleteIndex(i)}
-              className={`inline-flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-foreground transition-opacity ${
-                revealedDeleteIndex === i
-                  ? "opacity-100 pointer-events-auto"
-                  : "opacity-0 pointer-events-none"
-              } sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto`}
+              className="inline-flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-foreground transition-opacity sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto"
               title="Delete task"
               aria-label="Delete task"
             >
