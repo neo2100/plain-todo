@@ -64,7 +64,7 @@ def user(mongo):
 
 def _set_settings(s, **kw):
     body = {"rollover_enabled": True, "carry_weekdays": [0, 1, 2, 3, 4, 5, 6],
-            "interval_mode": "daily", "interval_days": 1}
+            "carry_completed": False, "interval_mode": "daily", "interval_days": 1}
     body.update(kw)
     r = s.put(f"{API}/settings", json=body)
     assert r.status_code == 200, r.text
@@ -197,14 +197,16 @@ class TestSettingsSchema:
         st = board["settings"]
         assert st["rollover_enabled"] is True
         assert st["carry_weekdays"] == [0, 1, 2, 3, 4, 5, 6]
+        assert st["carry_completed"] is False
         assert st["interval_mode"] == "daily" and st["interval_days"] == 1
 
         out = _set_settings(s, rollover_enabled=False, carry_weekdays=[6, 0, 3],
-                            interval_mode="custom", interval_days=4)
+                            carry_completed=True, interval_mode="custom", interval_days=4)
         assert out["carry_weekdays"] == [0, 3, 6], out
+        assert out["carry_completed"] is True
         reread = s.get(f"{API}/board", params={"date": today}).json()["settings"]
         assert reread == {"rollover_enabled": False, "carry_weekdays": [0, 3, 6],
-                          "interval_mode": "custom", "interval_days": 4}
+                          "carry_completed": True, "interval_mode": "custom", "interval_days": 4}
 
     def test_invalid_values_sanitised(self, user):
         s, _ = user

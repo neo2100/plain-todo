@@ -89,6 +89,15 @@ def test_extract_open_task_blocks_keeps_subtasks_and_notes():
     ]
 
 
+def test_extract_open_task_blocks_can_include_completed_tasks():
+    content = "[x] Bought apples\n  - keep this item\n[ ] Buy milk"
+
+    assert server.extract_open_task_blocks(content, include_completed=True) == [
+        ["[x] Bought apples", "  - keep this item"],
+        ["[ ] Buy milk"],
+    ]
+
+
 def test_collect_open_tasks_by_section_preserves_order_and_groups_unsectioned_tasks():
     documents = [
         {
@@ -166,6 +175,7 @@ def test_effective_settings_applies_defaults_and_legacy_workday_setting():
     assert server.effective_settings({"rollover_mode": "workdays"}) == {
         "rollover_enabled": True,
         "carry_weekdays": [0, 1, 2, 3, 4],
+        "carry_completed": False,
         "interval_mode": "daily",
         "interval_days": 1,
         "last_rollover_date": None,
@@ -176,6 +186,7 @@ def test_effective_settings_prefers_current_values_without_mutating_defaults():
     stored = {
         "rollover_enabled": False,
         "carry_weekdays": [1, 3],
+        "carry_completed": True,
         "interval_mode": "custom",
         "interval_days": 4,
         "last_rollover_date": "2026-12-28",
@@ -185,6 +196,7 @@ def test_effective_settings_prefers_current_values_without_mutating_defaults():
     assert server.DEFAULT_SETTINGS == {
         "rollover_enabled": True,
         "carry_weekdays": [0, 1, 2, 3, 4, 5, 6],
+        "carry_completed": False,
         "interval_mode": "daily",
         "interval_days": 1,
     }

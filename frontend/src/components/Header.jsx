@@ -7,6 +7,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -22,6 +24,12 @@ function toDateStr(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+const WEEKDAYS = [
+  { value: 0, label: "Mon" }, { value: 1, label: "Tue" }, { value: 2, label: "Wed" },
+  { value: 3, label: "Thu" }, { value: 4, label: "Fri" }, { value: 5, label: "Sat" },
+  { value: 6, label: "Sun" },
+];
+
 export default function Header({
   user, onLogout, viewMode, setViewMode, onOpenSettings, onOpenHelp, onAddDay, today,
   search, setSearch, saveStatus, onRetrySave, onOpenBacklog,
@@ -33,6 +41,12 @@ export default function Header({
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [spaceName, setSpaceName] = useState("");
+  const [spaceTemplate, setSpaceTemplate] = useState("task_management");
+  const [carryWeekdays, setCarryWeekdays] = useState([0, 1, 2, 3, 4, 5, 6]);
+  const [carryCompleted, setCarryCompleted] = useState(false);
+  const [createStep, setCreateStep] = useState("setup");
+  const [createdSpace, setCreatedSpace] = useState(null);
+  const [wantsToShare, setWantsToShare] = useState(null);
   const [creatingSpace, setCreatingSpace] = useState(false);
   const [shareSpaceOpen, setShareSpaceOpen] = useState(false);
   const [shareEmail, setShareEmail] = useState("");
@@ -47,10 +61,17 @@ export default function Header({
     if (!name || creatingSpace) return;
     setCreatingSpace(true);
     try {
-      const created = await onCreateSpace(name);
-      if (created === false) return;
+      const created = await onCreateSpace({
+        name,
+        template: spaceTemplate,
+        carry_weekdays: carryWeekdays,
+        carry_completed: spaceTemplate === "shopping_list" && carryCompleted,
+      });
+      if (!created || created === false) return;
+      setCreatedSpace(created);
+      setCreateStep("share");
+      setWantsToShare(null);
       setSpaceName("");
-      setCreateSpaceOpen(false);
     } finally {
       setCreatingSpace(false);
     }
@@ -62,12 +83,35 @@ export default function Header({
     if (!email || sharingSpace) return;
     setSharingSpace(true);
     try {
-      const shared = await onShareSpace(email);
+      const shared = await onShareSpace(email, createdSpace?.space_id);
       if (shared === false) return;
       setShareEmail("");
       setShareSpaceOpen(false);
+      setCreateSpaceOpen(false);
     } finally {
       setSharingSpace(false);
+    }
+  };
+
+  const toggleCarryWeekday = (day) => {
+    setCarryWeekdays((current) => {
+      if (current.includes(day)) {
+        return current.length > 1 ? current.filter((value) => value !== day) : current;
+      }
+      return [...current, day].sort((a, b) => a - b);
+    });
+  };
+
+  const setCreateDialogOpen = (open) => {
+    setCreateSpaceOpen(open);
+    if (open) {
+      setCreateStep("setup");
+      setCreatedSpace(null);
+      setWantsToShare(null);
+      setSpaceName("");
+      setSpaceTemplate("task_management");
+      setCarryWeekdays([0, 1, 2, 3, 4, 5, 6]);
+      setCarryCompleted(false);
     }
   };
 
@@ -105,7 +149,7 @@ export default function Header({
           </Select>
           <Button
             data-testid="create-space-btn"
-            onClick={() => setCreateSpaceOpen(true)}
+            onClick={() => setCreateDialogOpen(true)}
             variant="ghost"
             size="icon"
             className="hidden md:flex rounded-none"
@@ -216,7 +260,7 @@ export default function Header({
           <DropdownMenuContent align="end" className="rounded-none w-56">
             <DropdownMenuLabel className="font-mono text-xs truncate">{user?.email}</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem data-testid="mobile-create-space-btn" onSelect={() => setCreateSpaceOpen(true)} className="md:hidden rounded-none cursor-pointer">
+            <DropdownMenuItem data-testid="mobile-create-space-btn" onSelect={() => setCreateDialogOpen(true)} className="md:hidden rounded-none cursor-pointer">
               <Plus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Create a Space
             </DropdownMenuItem>
             {activeSpace?.role === "owner" && (
@@ -262,30 +306,114 @@ export default function Header({
         </DropdownMenu>
       </div>
 
-      <Dialog open={createSpaceOpen} onOpenChange={setCreateSpaceOpen}>
+      <Dialog open={createSpaceOpen} onOpenChange={setCreateDialogOpen}>
         <DialogContent className="rounded-none">
           <DialogHeader>
-            <DialogTitle>Create a Space</DialogTitle>
+            <DialogTitle>{createStep === "setup" ? "Create a Space" : "Share your Space?"}</DialogTitle>
             <DialogDescription>
-              Keep a separate set of daily tasks, backlog, and rollover settings.
+              {createStep === "setup"
+                ? "Choose a starting point and configure how tasks carry over."
+                : `Your Space “${createdSpace?.name}” is ready. Would you like to share it with others?`}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={submitSpace} className="space-y-4">
-            <Input
-              data-testid="space-name-input"
-              autoFocus
-              maxLength={80}
-              value={spaceName}
-              onChange={(event) => setSpaceName(event.target.value)}
-              placeholder="Space name"
-              required
-            />
-            <DialogFooter>
-              <Button type="submit" disabled={!spaceName.trim() || creatingSpace}>
-                {creatingSpace ? "Creating…" : "Create Space"}
-              </Button>
-            </DialogFooter>
-          </form>
+          {createStep === "setup" ? (
+            <form onSubmit={submitSpace} className="space-y-5">
+              <Input
+                data-testid="space-name-input"
+                autoFocus
+                maxLength={80}
+                value={spaceName}
+                onChange={(event) => setSpaceName(event.target.value)}
+                placeholder="Space name"
+                required
+              />
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium mb-2">Start with</legend>
+                {[
+                  { value: "task_management", title: "Simple task management", description: "Carry unfinished tasks onto selected days." },
+                  { value: "shopping_list", title: "Shopping list", description: "Choose whether completed items carry over too." },
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    data-testid={`space-template-${option.value}`}
+                    onClick={() => setSpaceTemplate(option.value)}
+                    className={`w-full border p-3 text-left ${spaceTemplate === option.value ? "border-foreground bg-accent" : "border-border hover:bg-accent/50"}`}
+                  >
+                    <span className="block text-sm font-medium">{option.title}</span>
+                    <span className="block mt-1 text-xs text-muted-foreground">{option.description}</span>
+                  </button>
+                ))}
+              </fieldset>
+              {spaceTemplate === "task_management" ? (
+                <div>
+                  <Label className="text-sm font-medium">Carry over on</Label>
+                  <p className="text-xs text-muted-foreground mt-1 mb-3">Select at least one day.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {WEEKDAYS.map((day) => (
+                      <button
+                        key={day.value}
+                        type="button"
+                        data-testid={`create-weekday-${day.value}`}
+                        aria-pressed={carryWeekdays.includes(day.value)}
+                        onClick={() => toggleCarryWeekday(day.value)}
+                        className={`h-9 w-12 border font-mono text-xs ${carryWeekdays.includes(day.value) ? "bg-foreground text-background border-foreground" : "border-border text-muted-foreground hover:bg-accent/50"}`}
+                      >
+                        {day.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <Label className="text-sm font-medium">Carry over completed items</Label>
+                    <p className="text-xs text-muted-foreground mt-1">Keep checked items on the next day.</p>
+                  </div>
+                  <Switch
+                    data-testid="create-carry-completed-switch"
+                    checked={carryCompleted}
+                    onCheckedChange={setCarryCompleted}
+                  />
+                </div>
+              )}
+              <DialogFooter>
+                <Button type="submit" disabled={!spaceName.trim() || creatingSpace}>
+                  {creatingSpace ? "Creating…" : "Create Space"}
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : (
+            <div className="space-y-4">
+              {wantsToShare === null && (
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" onClick={() => setCreateSpaceOpen(false)}>Not now</Button>
+                  {createdSpace?.role === "owner" && (
+                    <Button onClick={() => setWantsToShare(true)}>Yes, share</Button>
+                  )}
+                </div>
+              )}
+              {wantsToShare && (
+                <form onSubmit={submitShare} className="space-y-4">
+                  <Input
+                    data-testid="share-space-email-input"
+                    autoFocus
+                    type="email"
+                    value={shareEmail}
+                    onChange={(event) => setShareEmail(event.target.value)}
+                    placeholder="person@example.com"
+                    required
+                  />
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={() => setWantsToShare(null)}>Back</Button>
+                    <Button type="submit" disabled={!shareEmail.trim() || sharingSpace}>
+                      {sharingSpace ? "Sharing…" : "Share Space"}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              )}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

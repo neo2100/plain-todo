@@ -19,13 +19,14 @@ Repo: https://github.com/neo2100/plain-todo/
 - **Checkbox cascade** — checking a parent checks its sub‑tasks; a parent auto‑checks when
   all its children are done (unchecking stays independent).
 - **Auto carry‑over** — unfinished tasks roll to the next day. Configurable: enable/disable,
-  choose which weekdays to carry onto, and frequency (daily / weekly / every N days). Empty
-  date gaps are skipped — opening after a gap carries open tasks forward from the most recent
-  saved day without creating entries for the missing dates.
+  choose whether completed tasks carry too, choose which weekdays to carry onto, and frequency
+  (daily / weekly / every N days). Empty date gaps are skipped — opening after a gap carries
+  eligible tasks forward from the most recent saved day without creating entries for the missing dates.
 - **Backlog** — park tasks (side panel on desktop, drawer on mobile); drag a task in, send it
   back to today with one click.
-- **Spaces** — keep separate daily tasks, backlogs, and rollover settings; switch between
-  Spaces from the header or create a new one. Share a Space with an existing user immediately,
+- **Spaces** — keep separate daily tasks, backlogs, and rollover settings; start a new Space
+  from the simple task management or shopping list preset, then optionally share it. Share a
+  Space with an existing user immediately,
   or email a time-limited invitation link to someone who hasn't joined yet.
 - **Drag & drop** — reorder within a day, move a task to another day, or drop it on the
   Backlog (mouse + touch).

@@ -205,12 +205,16 @@ class BacklogInput(BaseModel):
 class SettingsInput(BaseModel):
     rollover_enabled: bool = True
     carry_weekdays: List[int] = [0, 1, 2, 3, 4, 5, 6]
+    carry_completed: bool = False
     interval_mode: str = "daily"  # daily | weekly | custom
     interval_days: int = 1
 
 
 class SpaceInput(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    template: str = "task_management"
+    carry_weekdays: List[int] = [0, 1, 2, 3, 4, 5, 6]
+    carry_completed: bool = False
 
 
 class SpaceShareInput(BaseModel):
@@ -403,6 +407,10 @@ def _is_open_task(line: str) -> bool:
     return bool(re.match(r"^\s*\[\s\]", line))
 
 
+def _is_done_task(line: str) -> bool:
+    return bool(re.match(r"^\s*\[[xX]\]", line))
+
+
 def _is_heading(line: str) -> bool:
     return line.lstrip(" \t").startswith("#")
 
@@ -413,11 +421,11 @@ def _indent_of(line: str) -> int:
     return raw.replace("\t", "  ").count("  ")
 
 
-def extract_open_task_blocks(content: str):
+def extract_open_task_blocks(content: str, include_completed: bool = False):
     """
-    Extract open task blocks while preserving their original order.
+    Extract eligible task blocks while preserving their original order.
 
-    A block starts with an open task and includes all following lines until:
+    A block starts with an open task (or a completed task when enabled) and includes lines until:
       - another task at the same or shallower indentation
       - a heading
 
@@ -438,7 +446,7 @@ def extract_open_task_blocks(content: str):
     while i < n:
         line = lines[i]
 
-        if not _is_open_task(line):
+        if not (_is_open_task(line) or (include_completed and _is_done_task(line))):
             i += 1
             continue
 
@@ -472,9 +480,9 @@ def _section_name(line: str) -> str:
     return line.strip()
 
 
-def _collect_open_tasks_by_section(documents):
+def _collect_open_tasks_by_section(documents, include_completed: bool = False):
     """
-    Collect open task blocks from documents.
+    Collect eligible task blocks from documents, optionally including completed tasks.
 
     Returns:
 
@@ -516,8 +524,8 @@ def _collect_open_tasks_by_section(documents):
                 i += 1
                 continue
 
-            # Ignore everything that isn't an open task.
-            if not _is_open_task(line):
+            # Ignore tasks that are not eligible for carry-over.
+            if not (_is_open_task(line) or (include_completed and _is_done_task(line))):
                 i += 1
                 continue
 
@@ -603,7 +611,13 @@ def _build_rollover_content(section_groups):
     return "\n".join(output).strip()
 
 
-async def roll_over(space_id: str, owner_id: str, today: str, days: int):
+async def roll_over(
+    space_id: str,
+    owner_id: str,
+    today: str,
+    days: int,
+    carry_completed: bool = False,
+):
     """
     Copy open tasks from the previous `days` calendar days into today.
 
@@ -700,7 +714,7 @@ async def roll_over(space_id: str, owner_id: str, today: str, days: int):
     # This prevents us from adding a task that already exists.
     # ---------------------------------------------------------
 
-    existing_today_blocks = extract_open_task_blocks(today_content)
+    existing_today_blocks = extract_open_task_blocks(today_content, carry_completed)
 
     existing_keys = {_task_key(block) for block in existing_today_blocks}
 
@@ -708,7 +722,7 @@ async def roll_over(space_id: str, owner_id: str, today: str, days: int):
     # Collect historical open tasks grouped by section.
     # ---------------------------------------------------------
 
-    section_groups = _collect_open_tasks_by_section(previous_days)
+    section_groups = _collect_open_tasks_by_section(previous_days, carry_completed)
 
     added = 0
 
@@ -883,6 +897,7 @@ async def maybe_roll_over(
         owner_id=owner_id,
         today=today,
         days=days,
+        carry_completed=settings.get("carry_completed", False),
     )
 
     await db.settings.update_one(
@@ -918,6 +933,7 @@ def valid_date(date: str) -> bool:
 DEFAULT_SETTINGS = {
     "rollover_enabled": True,
     "carry_weekdays": [0, 1, 2, 3, 4, 5, 6],
+    "carry_completed": False,
     "interval_mode": "daily",
     "interval_days": 1,
 }
@@ -1265,6 +1281,11 @@ async def create_space(body: SpaceInput, user: dict = Depends(get_current_user))
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Space name cannot be empty")
+    if body.template not in ("task_management", "shopping_list"):
+        raise HTTPException(status_code=400, detail="Invalid Space template")
+    weekdays = sorted({day for day in body.carry_weekdays if 0 <= day <= 6})
+    if not weekdays:
+        raise HTTPException(status_code=400, detail="Select at least one carry-over day")
     uid = user["user_id"]
     space = {
         "space_id": f"space_{uuid.uuid4().hex[:16]}",
@@ -1281,6 +1302,19 @@ async def create_space(body: SpaceInput, user: dict = Depends(get_current_user))
             "role": "owner",
             "joined_at": datetime.now(timezone.utc).isoformat(),
         }
+    )
+    initial_settings = {
+        "rollover_enabled": True,
+        "carry_weekdays": weekdays,
+        "carry_completed": body.carry_completed,
+        "interval_mode": "daily",
+        "interval_days": 1,
+        "user_id": uid,
+    }
+    await db.settings.update_one(
+        {"space_id": space["space_id"]},
+        {"$set": initial_settings},
+        upsert=True,
     )
     return {
         "space_id": space["space_id"],
@@ -1476,6 +1510,7 @@ async def save_settings(
     update = {
         "rollover_enabled": body.rollover_enabled,
         "carry_weekdays": weekdays or [0, 1, 2, 3, 4, 5, 6],
+        "carry_completed": body.carry_completed,
         "interval_mode": body.interval_mode,
         "interval_days": max(1, body.interval_days),
     }
