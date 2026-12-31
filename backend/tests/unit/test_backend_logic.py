@@ -27,7 +27,7 @@ def test_roll_over_includes_latest_saved_day_across_empty_date_gaps(monkeypatch)
                 {"date": "2026-12-20", "content": "[ ] Last used task"},
             ]
 
-        def find_one(self, query, projection, sort=None):
+        async def find_one(self, query, projection, sort=None):
             date_filter = query["date"]
             if "$lt" not in date_filter:
                 return next(

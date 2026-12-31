@@ -58,9 +58,10 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
 
   const commit = (next) => { setLines(next); onChange(serializeLines(next)); };
 
-  const handleTaskTouchStart = (e) => {
+  const handleTaskTouchStart = (e, i) => {
     const touch = e.touches[0];
     touchStart.current = { x: touch.clientX, y: touch.clientY };
+    setRevealedDeleteIndex((current) => current === i ? current : null);
   };
 
   const handleTaskTouchEnd = (e, i) => {
@@ -70,7 +71,9 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
     const touch = e.changedTouches[0];
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
-    if (dx < -48 && Math.abs(dx) > Math.abs(dy)) setRevealedDeleteIndex(i);
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
+      setRevealedDeleteIndex(dx < 0 ? i : null);
+    }
   };
 
   const updateText = (i, text, caret = null) => {
@@ -119,11 +122,12 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
     commit(next);
   };
 
-  const removeLine = (i, focusPrev = true) => {
+  const removeLine = (i) => {
     const next = lines.slice();
     const prevText = i > 0 ? next[i - 1].text : "";
     next.splice(i, 1);
-    if (focusPrev && i > 0) focusTarget.current = { index: i - 1, pos: prevText.length };
+    if (i > 0) focusTarget.current = { index: i - 1, pos: prevText.length };
+    else if (next.length > 0) focusTarget.current = { index: 0, pos: 0 };
     commit(next.length ? next : []);
   };
 
@@ -154,15 +158,10 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
     } else if (e.key === "Backspace") {
       const pos = el.selectionStart ?? 0;
       if (pos === 0) {
-        if (lines[i].type === "task") {
+        if (lines[i].type === "task" && el.value === "") {
           e.preventDefault();
-          if (el.value === "") {
-            removeLine(i, false);
-            setRevealedDeleteIndex(null);
-          } else {
-            updateText(i, "");
-            focusTarget.current = { index: i, pos: 0 };
-          }
+          removeLine(i);
+          setRevealedDeleteIndex(null);
         } else if (lines[i].text === "" && lines.length > 1) { e.preventDefault(); removeLine(i); }
         else if (i > 0) {
           e.preventDefault();
@@ -213,6 +212,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
             value={line.text}
             onChange={(e) => updateText(i, e.target.value, e.target.selectionStart)}
             onKeyDown={(e) => onKeyDown(e, i)}
+            onFocus={() => setRevealedDeleteIndex(null)}
             spellCheck={false}
             placeholder="Section title…"
             className="editor-input font-cabinet font-bold text-base tracking-tight uppercase text-foreground/80"
@@ -232,6 +232,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
             value={line.text}
             onChange={(e) => updateText(i, e.target.value, e.target.selectionStart)}
             onKeyDown={(e) => onKeyDown(e, i)}
+            onFocus={() => setRevealedDeleteIndex(null)}
             className="editor-input text-sm leading-6 py-1 h-6"
           />
         </div>
@@ -241,7 +242,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
       <div
         className="group flex items-start gap-2.5"
         style={{ paddingLeft: `${(line.indent || 0) * 22}px` }}
-        onTouchStart={line.type === "task" ? handleTaskTouchStart : undefined}
+        onTouchStart={line.type === "task" ? (e) => handleTaskTouchStart(e, i) : undefined}
         onTouchEnd={line.type === "task" ? (e) => handleTaskTouchEnd(e, i) : undefined}
       >
         <div className="pt-[3px] w-4 flex-shrink-0 flex justify-center">
@@ -264,6 +265,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
           value={line.text}
           onChange={(e) => updateText(i, e.target.value, e.target.selectionStart)}
           onKeyDown={(e) => onKeyDown(e, i)}
+          onFocus={() => setRevealedDeleteIndex((current) => current === i ? current : null)}
           spellCheck={false}
           placeholder={line.type === "task" ? "task…" : line.type === "bullet" ? "note…" : ""}
           className={`editor-input text-sm leading-6 py-0.5 ${line.type === "task" && line.done ? "line-through text-muted-foreground/60" : "text-foreground"}`}
@@ -282,19 +284,23 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
               <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           )}
-          {line.type === "task" && revealedDeleteIndex === i && (
+          {line.type === "task" && (
             <button
               data-testid="delete-task-btn"
               onClick={() => {
-                removeLine(i, false);
+                removeLine(i);
                 setRevealedDeleteIndex(null);
               }}
-              className="inline-flex items-center gap-1 text-destructive hover:text-destructive/80"
+              onFocus={() => setRevealedDeleteIndex(i)}
+              className={`inline-flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-foreground transition-opacity ${
+                revealedDeleteIndex === i
+                  ? "opacity-100 pointer-events-auto"
+                  : "opacity-0 pointer-events-none"
+              } sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto`}
               title="Delete task"
               aria-label="Delete task"
             >
               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span className="text-xs">Delete</span>
             </button>
           )}
         </div>
