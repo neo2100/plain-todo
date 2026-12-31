@@ -100,6 +100,7 @@ yarn start
 | `MONGO_URL` | MongoDB connection string |
 | `DB_NAME` | Database name |
 | `JWT_SECRET` | Secret for signing JWT access tokens |
+| `JWT_ACCESS_TOKEN_TTL_SECONDS` | Access-token lifetime in seconds (default `604800`, 7 days; use `2592000` for 30 days) |
 | `CORS_ORIGINS` | Comma‑separated allowed origins |
 | `FRONTEND_URL` | Frontend origin |
 | `REACT_APP_BACKEND_URL` | Backend URL for Google redirect |

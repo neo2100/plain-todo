@@ -35,6 +35,11 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ["DB_NAME"]]
 
 JWT_ALGORITHM = "HS256"
+JWT_ACCESS_TOKEN_TTL_SECONDS = int(
+    os.environ.get("JWT_ACCESS_TOKEN_TTL_SECONDS", "604800")
+)
+if JWT_ACCESS_TOKEN_TTL_SECONDS <= 0:
+    raise ValueError("JWT_ACCESS_TOKEN_TTL_SECONDS must be a positive integer.")
 EMERGENT_SESSION_URL = (
     "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
 )
@@ -98,7 +103,8 @@ def create_access_token(user_id: str, email: str) -> str:
     payload = {
         "sub": user_id,
         "email": email,
-        "exp": datetime.now(timezone.utc) + timedelta(days=7),
+        "exp": datetime.now(timezone.utc)
+        + timedelta(seconds=JWT_ACCESS_TOKEN_TTL_SECONDS),
         "type": "access",
     }
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
@@ -247,7 +253,7 @@ async def register(body: RegisterInput, response: Response):
     )
     await ensure_personal_space(user_id)
     token = create_access_token(user_id, email)
-    set_auth_cookie(response, "access_token", token, 604800)
+    set_auth_cookie(response, "access_token", token, JWT_ACCESS_TOKEN_TTL_SECONDS)
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
     return public_user(user)
 
@@ -263,7 +269,7 @@ async def login(body: LoginInput, response: Response):
     ):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
     token = create_access_token(user["user_id"], email)
-    set_auth_cookie(response, "access_token", token, 604800)
+    set_auth_cookie(response, "access_token", token, JWT_ACCESS_TOKEN_TTL_SECONDS)
     return public_user(user)
 
 
@@ -348,7 +354,7 @@ async def google_callback(request: Request):
         response,
         "access_token",
         token,
-        604800,
+        JWT_ACCESS_TOKEN_TTL_SECONDS,
     )
 
     return response
@@ -369,8 +375,18 @@ async def logout(request: Request, response: Response):
 
 
 @api_router.get("/auth/me")
-async def me(user: dict = Depends(get_current_user)):
-    return public_user(user)
+async def me(request: Request, user: dict = Depends(get_current_user)):
+    expires_at = None
+    token = request.cookies.get("access_token")
+    if token:
+        try:
+            payload = jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
+            expires_at = datetime.fromtimestamp(
+                payload["exp"], timezone.utc
+            ).isoformat()
+        except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
+            pass
+    return {**public_user(user), "expires_at": expires_at}
 
 
 # ---------------------------------------------------------------------------
