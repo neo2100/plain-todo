@@ -13,7 +13,8 @@
 - `pages/Login.jsx`, `pages/AuthCallback.jsx` — auth screens; Google OAuth callback handling.
 - `components/DayEditor.jsx` — the rich per‑day editor: parses content into lines, renders
   draggable task **blocks**, handles checkbox cascade, indent, inline conversion and
-  move‑to‑backlog.
+  move‑to‑backlog. Its add actions remain available on the focused line and also at the end
+  of every heading-delimited section; a focused section-ending line renders one action bar.
 - `components/FileEditor.jsx` — the single‑file view (all days in one textarea) with
   multi‑line Task/Note/Section conversion.
 - `components/BacklogPanel.jsx` — backlog list + drop target; task context actions can schedule

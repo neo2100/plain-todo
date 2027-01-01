@@ -357,6 +357,11 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
 
   const blocks = parseBlocks(lines);
   const blockIds = blocks.map((_, pos) => `${date}#${pos}`);
+  const sectionEndIndexes = new Set(
+    lines.flatMap((line, index) => (
+      index === lines.length - 1 || lines[index + 1].type === "heading" ? [index] : []
+    )),
+  );
 
   return (
     <div ref={setDayDropRef} className={`space-y-0.5 rounded-none transition-colors ${isDayOver ? "ring-2 ring-foreground/30 ring-inset" : ""}`} data-testid={`day-drop-${date}`}>
@@ -377,7 +382,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
               {block.lines.map((line, k) => (
                   <div key={block.start + k}>
                     {renderRow(line, block.start + k)}
-                    {activeLineIndex === block.start + k && (
+                    {(activeLineIndex === block.start + k || sectionEndIndexes.has(block.start + k)) && (
                       <div className="flex items-center gap-4 pl-6 pt-1">
                         <button
                           data-testid="add-task-btn"
