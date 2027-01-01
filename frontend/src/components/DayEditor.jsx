@@ -11,7 +11,7 @@ import { Plus, Archive, ExternalLink, GripVertical, Hash, Trash2 } from "lucide-
 
 const MAX_INDENT = 6;
 
-function SortableBlock({ id, data, children }) {
+function SortableBlock({ id, data, isHeading, children }) {
   const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id, data });
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 };
   return (
@@ -20,7 +20,7 @@ function SortableBlock({ id, data, children }) {
         {...attributes}
         {...listeners}
         data-testid="drag-handle"
-        className="mt-1 ml-0 sm:-ml-6 mr-1 flex h-5 w-5 items-center justify-center text-muted-foreground/40 hover:text-foreground cursor-grab active:cursor-grabbing opacity-100 sm:opacity-0 sm:group-hover/day:opacity-100 transition-opacity touch-none"
+        className={`${isHeading ? "mt-6" : "mt-1"} ml-0 sm:-ml-6 mr-1 flex h-5 w-5 items-center justify-center text-muted-foreground/40 hover:text-foreground cursor-grab active:cursor-grabbing opacity-100 sm:opacity-0 sm:group-hover/day:opacity-100 transition-opacity touch-none`}
         title="Drag to reorder"
         aria-label="Drag to reorder"
       >
@@ -296,7 +296,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
 
       <SortableContext items={blockIds} strategy={verticalListSortingStrategy}>
         {blocks.map((block, pos) => (
-          <SortableBlock key={blockIds[pos]} id={blockIds[pos]} data={{ date, pos, type: "block" }}>
+          <SortableBlock key={blockIds[pos]} id={blockIds[pos]} data={{ date, pos, type: "block" }} isHeading={block.lines[0].type === "heading"}>
               <div className="space-y-1">
               {block.lines.map((line, k) => (
                   <div key={block.start + k}>
