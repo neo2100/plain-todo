@@ -119,6 +119,24 @@ class TestAddPastDay:
         b = board(s)
         assert content_of(b, past) == "", f"past day missing from board: {[d['date'] for d in b['days']]}"
 
+
+class TestDeleteDay:
+    def test_delete_day_removes_it_from_board(self, user):
+        s, _ = user
+        date = offset_str(-9)
+        assert s.put(f"{API}/days/{date}", json={"content": "[ ] task"}).status_code == 200
+
+        response = s.delete(f"{API}/days/{date}")
+
+        assert response.status_code == 200, response.text
+        assert response.json().get("ok") is True
+        assert content_of(board(s), date) is None
+
+    def test_delete_day_rejects_invalid_date(self, user):
+        s, _ = user
+        response = s.delete(f"{API}/days/2026-02-30")
+        assert response.status_code == 400
+
     def test_past_day_upsert_is_idempotent_no_duplicates(self, user):
         s, _ = user
         past = offset_str(-11)
