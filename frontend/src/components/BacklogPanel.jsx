@@ -9,6 +9,14 @@ import {
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+
+function toDateStr(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 function SortableBacklogRow({ id, data, children }) {
   const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id, data });
@@ -33,8 +41,11 @@ function SortableBacklogRow({ id, data, children }) {
   );
 }
 
-export default function BacklogPanel({ items, onChange, onMoveToToday, panelId }) {
+export default function BacklogPanel({
+  items, onChange, onMoveToToday, onMoveToDate, today = toDateStr(new Date()), panelId,
+}) {
   const [draft, setDraft] = useState("");
+  const [datePickerTarget, setDatePickerTarget] = useState(null);
   const { setNodeRef, isOver } = useDroppable({ id: `backlog:drop:${panelId}` });
 
   const addItem = () => {
@@ -299,6 +310,14 @@ export default function BacklogPanel({ items, onChange, onMoveToToday, panelId }
                   <ContextMenuItem onSelect={() => moveTaskBy(index, 1)} disabled={index >= taskBoundsAt(index).end}>
                     Move task down one
                   </ContextMenuItem>
+                  {onMoveToDate && (
+                    <ContextMenuItem
+                      data-testid="backlog-add-to-future-date"
+                      onSelect={() => setDatePickerTarget({ item: it, sectionName: sectionNameAt(index) })}
+                    >
+                      Add to a future date…
+                    </ContextMenuItem>
+                  )}
                 </ContextMenuContent>
               </ContextMenu>
             </SortableBacklogRow>
@@ -306,6 +325,30 @@ export default function BacklogPanel({ items, onChange, onMoveToToday, panelId }
         })}
         </SortableContext>
       </div>
+      <Dialog
+        open={Boolean(datePickerTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDatePickerTarget(null);
+        }}
+      >
+        <DialogContent className="w-auto max-w-[calc(100vw-2rem)] rounded-none p-0">
+          <DialogHeader className="px-4 pt-4">
+            <DialogTitle>Add task to a future date</DialogTitle>
+            <DialogDescription>Select a day to schedule “{datePickerTarget?.item.text}”.</DialogDescription>
+          </DialogHeader>
+          <Calendar
+            mode="single"
+            disabled={(date) => toDateStr(date) <= today}
+            onSelect={(date) => {
+              if (!datePickerTarget || !date || toDateStr(date) <= today) return;
+              onMoveToDate(datePickerTarget.item, datePickerTarget.sectionName, toDateStr(date));
+              removeItem(datePickerTarget.item.id);
+              setDatePickerTarget(null);
+            }}
+            initialFocus
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

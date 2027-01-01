@@ -629,6 +629,49 @@ def _build_rollover_content(section_groups):
     return "\n".join(output).strip()
 
 
+def _merge_rollover_content(today_content, section_groups):
+    lines = today_content.splitlines()
+
+    for group in section_groups:
+        blocks = group["blocks"]
+        if not blocks:
+            continue
+
+        section = group["section"]
+        task_lines = [line for block in blocks for line in block]
+        if not section:
+            if lines and lines[-1].strip():
+                lines.append("")
+            lines.extend(task_lines)
+            continue
+
+        normalized_section = section.lstrip("#").strip().casefold()
+        heading_index = next(
+            (
+                index
+                for index, line in enumerate(lines)
+                if _is_heading(line)
+                and _section_name(line).lstrip("#").strip().casefold() == normalized_section
+            ),
+            -1,
+        )
+
+        if heading_index < 0:
+            if lines and lines[-1].strip():
+                lines.append("")
+            lines.extend([section, *task_lines])
+            continue
+
+        section_end = heading_index + 1
+        while section_end < len(lines) and not _is_heading(lines[section_end]):
+            section_end += 1
+        while section_end > heading_index + 1 and not lines[section_end - 1].strip():
+            section_end -= 1
+        lines[section_end:section_end] = task_lines
+
+    return "\n".join(lines).strip()
+
+
 async def roll_over(
     space_id: str,
     owner_id: str,
@@ -774,26 +817,7 @@ async def roll_over(
             "tasks_added": 0,
         }
 
-    rollover_content = _build_rollover_content(section_groups)
-
-    if not rollover_content:
-        return {
-            "rolled_over": False,
-            "days": days,
-            "tasks_added": 0,
-        }
-
-    # ---------------------------------------------------------
-    # Merge with today.
-    #
-    # Today's existing content remains untouched first.
-    # Historical rollover content comes afterwards.
-    # ---------------------------------------------------------
-
-    if today_content.strip():
-        merged_content = today_content.lstrip() + "\n\n" + rollover_content.rstrip()
-    else:
-        merged_content = rollover_content
+    merged_content = _merge_rollover_content(today_content, section_groups)
 
     await _upsert_day(
         space_id,
@@ -1610,10 +1634,14 @@ async def get_board(
             .to_list(1000)
         )
     elif before is None:
-        days = await db.days.find(
-            {"space_id": sid, "date": date},
-            {"_id": 0},
-        ).to_list(1)
+        days = (
+            await db.days.find(
+                {"space_id": sid, "date": {"$gte": date}},
+                {"_id": 0},
+            )
+            .sort("date", -1)
+            .to_list(1000)
+        )
         has_more_days = await db.days.find_one(
             {"space_id": sid, "date": {"$lt": date}},
             {"_id": 1},

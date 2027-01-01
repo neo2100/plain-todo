@@ -67,6 +67,7 @@ function DayHeader({ date }) {
   let badge = null;
   if (date === localDate(0)) badge = "Today";
   else if (date === localDate(-1)) badge = "Yesterday";
+  else if (date > localDate(0)) badge = "Planned";
   return (
     <div className="flex items-baseline gap-3 mb-5">
       <h2 className="font-cabinet font-bold text-2xl tracking-tight" data-testid="day-title">{label}</h2>
@@ -83,6 +84,7 @@ export default function Board() {
   const [days, setDays] = useState([]);
   const [hasMoreDays, setHasMoreDays] = useState(false);
   const [visibleDayCount, setVisibleDayCount] = useState(1);
+  const [visibleFutureDayCount, setVisibleFutureDayCount] = useState(0);
   const [loadingPreviousDays, setLoadingPreviousDays] = useState(false);
   const [backlog, setBacklog] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
@@ -133,6 +135,7 @@ export default function Board() {
       setDays(data.days);
       setHasMoreDays(Boolean(data.has_more_days));
       setVisibleDayCount(viewModeRef.current === "file" ? data.days.length : 1);
+      setVisibleFutureDayCount(0);
       setBacklog(data.backlog.items || []);
       setSettings({ ...DEFAULT_SETTINGS, ...(data.settings || {}) });
     } catch (e) {
@@ -208,6 +211,7 @@ export default function Board() {
     }
     if (nextMode === "rich") {
       setVisibleDayCount(1);
+      setVisibleFutureDayCount(0);
       lastScrollTop.current = 0;
     }
     setViewMode(nextMode);
@@ -250,8 +254,9 @@ export default function Board() {
 
   const loadMoreVisualDays = () => {
     if (viewMode === "file") return;
-    if (visibleDayCount < days.length) {
-      setVisibleDayCount(Math.min(visibleDayCount + 5, days.length));
+    const currentDayTotal = days.filter((day) => day.date <= today).length;
+    if (visibleDayCount < currentDayTotal) {
+      setVisibleDayCount(Math.min(visibleDayCount + 5, currentDayTotal));
     } else {
       loadPreviousDays();
     }
@@ -476,7 +481,9 @@ export default function Board() {
   const updateDay = (date, content) => {
     setDays((prev) => {
       const exists = prev.some((d) => d.date === date);
-      return exists ? prev.map((d) => (d.date === date ? { ...d, content } : d)) : [{ date, content }, ...prev];
+      return exists
+        ? prev.map((d) => (d.date === date ? { ...d, content } : d))
+        : [...prev, { date, content }].sort((a, b) => (a.date < b.date ? 1 : -1));
     });
     scheduleSave(date, content);
   };
@@ -513,12 +520,12 @@ export default function Board() {
         group.push({ type: "task", text: sectionItem.text, indent: 0, done: Boolean(sectionItem.done) });
         parseContent(sectionItem.notes || "").forEach((line) => group.push({ ...line }));
       });
-      appendToTodaySection(item.text, group);
+      appendToDaySection(today, item.text, group);
     } else {
       group.push({ type: "task", text: item.text, indent: 0, done: Boolean(item.done) });
       parseContent(item.notes || "").forEach((line) => group.push({ ...line }));
       if (sectionName) {
-        appendToTodaySection(sectionName, group);
+        appendToDaySection(today, sectionName, group);
       } else {
         const current = contentOf(today).trim();
         const groupText = serializeLines(group);
@@ -528,8 +535,28 @@ export default function Board() {
     toast(item.type === "section" ? "Moved section to today" : "Moved to today");
   };
 
-  const appendToTodaySection = (sectionName, group) => {
-    const lines = parseContent(contentOf(today));
+  const moveBacklogToDate = (item, sectionName, date) => {
+    const group = [{ type: "task", text: item.text, indent: 0, done: Boolean(item.done) }];
+    parseContent(item.notes || "").forEach((line) => group.push({ ...line }));
+    if (sectionName) {
+      appendToDaySection(date, sectionName, group);
+    } else {
+      const current = contentOf(date).trim();
+      const groupText = serializeLines(group);
+      updateDay(date, current ? `${current}\n${groupText}` : groupText);
+    }
+
+    const hasDate = days.some((day) => day.date === date);
+    setVisibleFutureDayCount((current) => Math.max(
+      current,
+      days.filter((day) => day.date > today).length + (hasDate ? 0 : 1),
+    ));
+    requestAnimationFrame(() => canvasRef.current?.scrollTo({ top: 0, behavior: "smooth" }));
+    toast(`Added to ${format(parseISO(date), "EEE, dd MMM")}`);
+  };
+
+  const appendToDaySection = (date, sectionName, group) => {
+    const lines = parseContent(contentOf(date));
     const normalizedName = sectionName.trim().toLocaleLowerCase();
     let headingIndex = -1;
     lines.forEach((line, index) => {
@@ -547,7 +574,7 @@ export default function Board() {
       while (sectionEnd > headingIndex + 1 && lines[sectionEnd - 1].type === "blank") sectionEnd--;
       lines.splice(sectionEnd, 0, ...group);
     }
-    updateDay(today, serializeLines(lines));
+    updateDay(date, serializeLines(lines));
   };
 
   const saveSettings = (next) => {
@@ -556,11 +583,21 @@ export default function Board() {
   };
 
   const addDay = (date) => {
-    if (days.some((d) => d.date === date)) { toast("That day already exists"); return; }
-    setDays((prev) => [...prev, { date, content: "" }].sort((x, y) => (x.date < y.date ? 1 : -1)));
-    if (viewMode !== "file") setVisibleDayCount(days.length + 1);
-    safePut(`/days/${date}`, { content: "" });
-    toast("Day added");
+    const exists = days.some((day) => day.date === date);
+    if (!exists) {
+      setDays((prev) => [...prev, { date, content: "" }].sort((x, y) => (x.date < y.date ? 1 : -1)));
+      safePut(`/days/${date}`, { content: "" });
+      toast("Day added");
+    } else {
+      toast("That day already exists");
+    }
+
+    if (date > today) {
+      setVisibleFutureDayCount(days.filter((day) => day.date > today).length + (exists ? 0 : 1));
+      requestAnimationFrame(() => canvasRef.current?.scrollTo({ top: 0, behavior: "smooth" }));
+    } else if (viewMode !== "file") {
+      setVisibleDayCount(days.filter((day) => day.date <= today).length + (exists ? 0 : 1));
+    }
   };
 
   // Save the combined single-file editor: only PUT days whose content changed.
@@ -710,7 +747,14 @@ export default function Board() {
   const handleLogout = async () => { flushAll(); await logout(); };
 
   const q = search.trim().toLowerCase();
-  const displayDays = viewMode === "file" ? days : days.slice(0, visibleDayCount);
+  const futureDays = days.filter((day) => day.date > today);
+  const currentAndPreviousDays = days.filter((day) => day.date <= today);
+  const displayDays = viewMode === "file"
+    ? days
+    : [
+      ...futureDays.slice(0, visibleFutureDayCount),
+      ...currentAndPreviousDays.slice(0, visibleDayCount),
+    ];
   const visibleDays = q ? displayDays.filter((d) => d.content.toLowerCase().includes(q) || d.date.includes(q)) : displayDays;
 
   return (
@@ -755,6 +799,20 @@ export default function Board() {
                 <FileEditor days={days} onSave={saveFileText} />
               ) : (
                 <>
+                  {!q && futureDays.length > 0 && (
+                    <div className="mb-6 flex justify-end">
+                      <button
+                        type="button"
+                        data-testid="toggle-future-days-btn"
+                        onClick={() => setVisibleFutureDayCount(
+                          visibleFutureDayCount ? 0 : futureDays.length,
+                        )}
+                        className="inline-flex items-center gap-1.5 border border-border px-2.5 py-1.5 text-xs font-mono text-muted-foreground hover:text-foreground"
+                      >
+                        {visibleFutureDayCount ? "Hide planned days" : `Show planned days (${futureDays.length})`}
+                      </button>
+                    </div>
+                  )}
                   {visibleDays.length === 0 && (
                     <p className="font-mono text-sm text-muted-foreground">No days match “{search}”.</p>
                   )}
@@ -777,7 +835,7 @@ export default function Board() {
                       {idx < visibleDays.length - 1 && <div className="h-px bg-border mt-14" />}
                     </section>
                   ))}
-                  {!q && (visibleDayCount < days.length || hasMoreDays) && (
+                  {!q && (visibleDayCount < currentAndPreviousDays.length || hasMoreDays) && (
                     <div className="flex justify-center pb-10">
                       <button
                         type="button"
@@ -797,13 +855,13 @@ export default function Board() {
           </main>
 
           <aside className="hidden lg:block lg:col-span-4 xl:col-span-3 border-l border-border bg-card/40 overflow-y-auto thin-scroll px-8 py-14">
-            <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} panelId="desktop" />
+            <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} onMoveToDate={moveBacklogToDate} today={today} panelId="desktop" />
           </aside>
         </div>
 
         <Sheet open={backlogSheetOpen} onOpenChange={setBacklogSheetOpen}>
           <SheetContent side="right" className="w-[88vw] sm:w-96 rounded-none px-6 py-10 bg-card">
-            <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} panelId="mobile" />
+            <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} onMoveToDate={moveBacklogToDate} today={today} panelId="mobile" />
           </SheetContent>
         </Sheet>
       </DndContext>

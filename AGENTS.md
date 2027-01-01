@@ -7,6 +7,12 @@
 - Daily content is plain text parsed into lines and blocks by `frontend/src/lib/parser.js`. Headings are separate blocks; task blocks include their nested lines. Section-level drag behavior therefore needs to group a heading with all following blocks up to the next heading in `Board.jsx`.
 - Backlog data is stored per Space by the FastAPI backend in `backend/server.py`. Additive model fields should have defaults so existing stored records remain compatible.
 
+## Documentation
+
+- For every change to application logic, user-visible behavior, or architecture, update the relevant documentation in the same change. Describe the behavior, important data flow/contracts, and meaningful edge cases; do not document transient implementation details.
+- Update `README.md` for user-visible features and `docs/ARCHITECTURE.md` for cross-component logic or architecture changes. Update `docs/DATABASE.md` when persistence schema or collection semantics change.
+- Keep documentation consistent with the implementation and existing terminology. Do not create standalone documentation files for individual changes unless requested.
+
 ## Validation
 
 - Build the frontend with `npm run build --prefix frontend`.
