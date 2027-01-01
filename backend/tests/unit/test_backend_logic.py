@@ -70,6 +70,48 @@ def test_roll_over_includes_latest_saved_day_across_empty_date_gaps(monkeypatch)
     assert saved == {"date": "2026-12-30", "content": "[ ] Last used task"}
 
 
+def test_roll_over_can_include_completed_tasks(monkeypatch):
+    class Cursor:
+        def __init__(self, documents):
+            self.documents = documents
+
+        def sort(self, field, direction):
+            self.documents.sort(key=lambda document: document[field], reverse=direction < 0)
+            return self
+
+        async def to_list(self, length):
+            return self.documents[:length]
+
+    class Days:
+        async def find_one(self, query, projection, sort=None):
+            date_filter = query["date"]
+            return {"date": "2026-12-29"} if "$lt" in date_filter else None
+
+        def find(self, query, projection):
+            return Cursor([{
+                "date": "2026-12-29",
+                "content": "[ ] Open item\n[x] Completed item",
+            }])
+
+    class Database:
+        days = Days()
+
+    saved = {}
+
+    async def save_day(space_id, date, content, owner_id):
+        saved["content"] = content
+
+    monkeypatch.setattr(server, "db", Database())
+    monkeypatch.setattr(server, "_upsert_day", save_day)
+
+    result = asyncio.run(server.roll_over(
+        "space", "owner", "2026-12-30", 1, carry_completed=True
+    ))
+
+    assert result == {"rolled_over": True, "days": 1, "tasks_added": 2}
+    assert saved["content"] == "[ ] Open item\n[x] Completed item"
+
+
 def test_extract_open_task_blocks_keeps_subtasks_and_notes():
     content = (
         "# Work\n"
@@ -200,6 +242,19 @@ def test_effective_settings_prefers_current_values_without_mutating_defaults():
         "interval_mode": "daily",
         "interval_days": 1,
     }
+
+
+def test_space_access_permissions_for_manager_and_owner():
+    server.require_space_write_access({"role": "manager"})
+    server.require_space_management_access({"role": "manager"})
+    server.require_space_owner({"role": "owner"})
+
+    import pytest
+
+    with pytest.raises(server.HTTPException):
+        server.require_space_management_access({"role": "editor"})
+    with pytest.raises(server.HTTPException):
+        server.require_space_owner({"role": "manager"})
 
 
 def test_public_user_excludes_internal_fields():

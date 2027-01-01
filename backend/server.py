@@ -217,7 +217,24 @@ class SpaceInput(BaseModel):
     carry_completed: bool = False
 
 
+class SpaceNameInput(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
 class SpaceShareInput(BaseModel):
+    email: EmailStr
+    role: str = "editor"
+
+
+class SpaceMemberRoleInput(BaseModel):
+    role: str
+
+
+class SpaceOwnershipInput(BaseModel):
+    user_id: str = Field(min_length=1)
+
+
+class SpaceInvitationCancelInput(BaseModel):
     email: EmailStr
 
 
@@ -1033,8 +1050,18 @@ async def get_accessible_space(user_id: str, space_id: Optional[str] = None) -> 
 
 
 def require_space_write_access(space: dict):
-    if space.get("role") not in ("owner", "editor"):
+    if space.get("role") not in ("owner", "manager", "editor"):
         raise HTTPException(status_code=403, detail="This Space is read-only")
+
+
+def require_space_management_access(space: dict):
+    if space.get("role") not in ("owner", "manager"):
+        raise HTTPException(status_code=403, detail="Only the Space owner or a manager can manage access")
+
+
+def require_space_owner(space: dict):
+    if space.get("role") != "owner":
+        raise HTTPException(status_code=403, detail="Only the Space owner can manage this Space")
 
 
 def get_space_invitation_email_config() -> dict:
@@ -1124,6 +1151,7 @@ async def list_spaces(user: dict = Depends(get_current_user)):
                 "name": space["name"],
                 "owner_id": space["owner_id"],
                 "is_default": space.get("is_default", False),
+                "template": space.get("template", "task_management"),
                 "role": roles[space["space_id"]],
             }
             for space in spaces
@@ -1138,12 +1166,15 @@ async def share_space(
     user: dict = Depends(get_current_user),
 ):
     space = await get_accessible_space(user["user_id"], space_id)
-    if space["owner_id"] != user["user_id"]:
-        raise HTTPException(status_code=403, detail="Only the Space owner can share it")
+    require_space_management_access(space)
+    if body.role not in ("editor", "manager"):
+        raise HTTPException(status_code=400, detail="Invalid Space role")
+    if space["role"] == "manager" and body.role != "editor":
+        raise HTTPException(status_code=403, detail="Managers can only share a Space as an editor")
 
     email = str(body.email).lower().strip()
     if email == user["email"].lower():
-        raise HTTPException(status_code=400, detail="You already own this Space")
+        raise HTTPException(status_code=400, detail="You already have access to this Space")
     invited_user = await db.users.find_one({"email": email}, {"_id": 0, "user_id": 1})
     if invited_user:
         await db.space_members.update_one(
@@ -1152,7 +1183,7 @@ async def share_space(
                 "$setOnInsert": {
                     "space_id": space_id,
                     "user_id": invited_user["user_id"],
-                    "role": "editor",
+                    "role": body.role,
                     "joined_at": datetime.now(timezone.utc).isoformat(),
                 }
             },
@@ -1182,6 +1213,7 @@ async def share_space(
         "space_id": space_id,
         "email": email,
         "invited_by": user["user_id"],
+        "role": body.role,
         "token_hash": token_hash,
         "created_at": now.isoformat(),
         "expires_at": (now + timedelta(days=7)).isoformat(),
@@ -1214,6 +1246,164 @@ async def share_space(
             detail="Could not send the invitation email. Check the SMTP configuration and try again.",
         )
     return {"status": "invited", "email": email}
+
+
+@api_router.get("/spaces/{space_id}/members")
+async def list_space_members(
+    space_id: str,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_management_access(space)
+    memberships = await db.space_members.find(
+        {"space_id": space_id}, {"_id": 0, "user_id": 1, "role": 1, "joined_at": 1}
+    ).to_list(1000)
+    user_ids = [member["user_id"] for member in memberships]
+    users = await db.users.find(
+        {"user_id": {"$in": user_ids}}, {"_id": 0, "user_id": 1, "email": 1, "name": 1}
+    ).to_list(1000)
+    users_by_id = {member["user_id"]: member for member in users}
+    invitations = await db.space_invitations.find(
+        {"space_id": space_id},
+        {"_id": 0, "email": 1, "role": 1, "expires_at": 1, "invited_by": 1},
+    ).to_list(1000)
+    return {
+        "members": [
+            {
+                **users_by_id.get(member["user_id"], {"user_id": member["user_id"]}),
+                "role": member["role"],
+                "joined_at": member.get("joined_at"),
+            }
+            for member in memberships
+        ],
+        "invitations": invitations,
+    }
+
+
+@api_router.put("/spaces/{space_id}")
+async def rename_space(
+    space_id: str,
+    body: SpaceNameInput,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_owner(space)
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Space name cannot be empty")
+    await db.spaces.update_one({"space_id": space_id}, {"$set": {"name": name}})
+    return {"space_id": space_id, "name": name}
+
+
+@api_router.delete("/spaces/{space_id}")
+async def delete_space(
+    space_id: str,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_owner(space)
+    if space.get("is_default"):
+        raise HTTPException(status_code=400, detail="The Personal Space cannot be deleted")
+    for collection in (db.days, db.backlog, db.settings, db.space_invitations, db.space_members):
+        await collection.delete_many({"space_id": space_id})
+    await db.spaces.delete_one({"space_id": space_id})
+    return {"deleted": True, "space_id": space_id}
+
+
+@api_router.put("/spaces/{space_id}/members/{member_user_id}")
+async def update_space_member_role(
+    space_id: str,
+    member_user_id: str,
+    body: SpaceMemberRoleInput,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_owner(space)
+    if body.role not in ("editor", "manager"):
+        raise HTTPException(status_code=400, detail="Member role must be editor or manager")
+    if member_user_id == space["owner_id"]:
+        raise HTTPException(status_code=400, detail="Transfer ownership to change the owner's role")
+    result = await db.space_members.update_one(
+        {"space_id": space_id, "user_id": member_user_id, "role": {"$ne": "owner"}},
+        {"$set": {"role": body.role}},
+    )
+    if not result.matched_count:
+        raise HTTPException(status_code=404, detail="Space member not found")
+    return {"user_id": member_user_id, "role": body.role}
+
+
+@api_router.delete("/spaces/{space_id}/members/{member_user_id}")
+async def remove_space_member(
+    space_id: str,
+    member_user_id: str,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_management_access(space)
+    if member_user_id == space["owner_id"]:
+        raise HTTPException(status_code=400, detail="The owner cannot be removed")
+    member = await db.space_members.find_one(
+        {"space_id": space_id, "user_id": member_user_id}, {"_id": 0, "role": 1}
+    )
+    if not member or (space["role"] == "manager" and member["role"] != "editor"):
+        raise HTTPException(status_code=404, detail="Space member not found")
+    member_filter = {"space_id": space_id, "user_id": member_user_id}
+    if space["role"] == "manager":
+        member_filter["role"] = "editor"
+    await db.space_members.delete_one(member_filter)
+    return {"removed": True, "user_id": member_user_id}
+
+
+@api_router.post("/spaces/{space_id}/invitations/cancel")
+async def cancel_space_invitation(
+    space_id: str,
+    body: SpaceInvitationCancelInput,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_management_access(space)
+    invitation_filter = {"space_id": space_id, "email": str(body.email).lower()}
+    if space["role"] == "manager":
+        invitation_filter["invited_by"] = user["user_id"]
+    result = await db.space_invitations.delete_one(invitation_filter)
+    if not result.deleted_count:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+    return {"cancelled": True, "email": str(body.email).lower()}
+
+
+@api_router.post("/spaces/{space_id}/transfer-ownership")
+async def transfer_space_ownership(
+    space_id: str,
+    body: SpaceOwnershipInput,
+    user: dict = Depends(get_current_user),
+):
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_owner(space)
+    if space.get("is_default"):
+        raise HTTPException(status_code=400, detail="Ownership of the Personal Space cannot be transferred")
+    if body.user_id == user["user_id"]:
+        raise HTTPException(status_code=400, detail="You already own this Space")
+    new_owner = await db.space_members.find_one(
+        {"space_id": space_id, "user_id": body.user_id, "role": {"$in": ["editor", "manager"]}},
+        {"_id": 0},
+    )
+    if not new_owner:
+        raise HTTPException(status_code=404, detail="The new owner must already be a Space member")
+    update = await db.spaces.update_one(
+        {"space_id": space_id, "owner_id": user["user_id"]},
+        {"$set": {"owner_id": body.user_id}},
+    )
+    if not update.modified_count:
+        raise HTTPException(status_code=409, detail="Space ownership has changed; reload and try again")
+    await db.space_members.update_one(
+        {"space_id": space_id, "user_id": body.user_id},
+        {"$set": {"role": "owner"}},
+    )
+    await db.space_members.update_one(
+        {"space_id": space_id, "user_id": user["user_id"]},
+        {"$set": {"role": "manager"}},
+    )
+    return {"owner_id": body.user_id, "former_owner_role": "manager"}
 
 
 @api_router.post("/spaces/invitations/preview")
@@ -1266,7 +1456,7 @@ async def accept_space_invitation(
             "$setOnInsert": {
                 "space_id": invitation["space_id"],
                 "user_id": user["user_id"],
-                "role": "editor",
+                "role": invitation.get("role", "editor"),
                 "joined_at": datetime.now(timezone.utc).isoformat(),
             }
         },
@@ -1281,7 +1471,7 @@ async def create_space(body: SpaceInput, user: dict = Depends(get_current_user))
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Space name cannot be empty")
-    if body.template not in ("task_management", "shopping_list"):
+    if body.template not in ("task_management", "shopping_list", "project_management"):
         raise HTTPException(status_code=400, detail="Invalid Space template")
     weekdays = sorted({day for day in body.carry_weekdays if 0 <= day <= 6})
     if not weekdays:
@@ -1292,6 +1482,7 @@ async def create_space(body: SpaceInput, user: dict = Depends(get_current_user))
         "name": name,
         "owner_id": uid,
         "is_default": False,
+        "template": body.template,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.spaces.insert_one(space)
@@ -1321,6 +1512,7 @@ async def create_space(body: SpaceInput, user: dict = Depends(get_current_user))
         "name": space["name"],
         "owner_id": uid,
         "is_default": False,
+        "template": space["template"],
         "role": "owner",
     }
 

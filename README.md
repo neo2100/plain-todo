@@ -25,9 +25,11 @@ Repo: https://github.com/neo2100/plain-todo/
 - **Backlog** — park tasks (side panel on desktop, drawer on mobile); drag a task in, send it
   back to today with one click.
 - **Spaces** — keep separate daily tasks, backlogs, and rollover settings; start a new Space
-  from the simple task management or shopping list preset, then optionally share it. Share a
-  Space with an existing user immediately,
-  or email a time-limited invitation link to someone who hasn't joined yet.
+  from simple task management, shopping list, or project management presets. Preset choices can
+  be changed later in Settings. Owners can rename/delete Spaces, manage access, assign Editor
+  or Manager roles, and transfer ownership; Managers can share Spaces and manage Editors.
+  Share with an existing user immediately, or email a time‑limited invitation link to someone
+  who hasn't joined yet.
 - **Drag & drop** — reorder within a day, move a task to another day, or drop it on the
   Backlog (mouse + touch).
 - **Inline conversion** — start a line with `- `, `# ` or `[] ` to convert it live; select

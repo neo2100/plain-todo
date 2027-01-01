@@ -17,9 +17,10 @@ internal `_id` is excluded from API responses (`{"_id": 0}` projections / explic
 lists).
 
 `space_members` is a separate membership collection so a Space can later be shared without
-moving task data or changing its identity. Membership roles are `owner`, `editor`, and
-`viewer`; current Spaces are created with an owner membership. Board reads require membership,
-and data writes are limited to owners and editors.
+moving task data or changing its identity. Membership roles are `owner`, `manager`, and
+`editor`; current Spaces are created with an owner membership. Board reads require membership,
+and data writes are available to all three roles. Owners can manage Space details, all member
+roles, and ownership. Managers can share and manage editors.
 
 ## Collections
 
@@ -48,6 +49,7 @@ and data writes are limited to owners and editors.
   "name": "Personal",
   "owner_id": "user_ab12cd34ef56",
   "is_default": true,
+  "template": "task_management",
   "created_at": "ISO"
 }
 ```
@@ -57,7 +59,7 @@ and data writes are limited to owners and editors.
 {
   "space_id": "space_ab12cd34ef56",
   "user_id": "user_ab12cd34ef56",
-  "role": "owner",                 // owner | editor | viewer
+  "role": "owner",                 // owner | manager | editor
   "joined_at": "ISO"
 }
 ```
@@ -68,15 +70,18 @@ and data writes are limited to owners and editors.
   "space_id": "space_ab12cd34ef56",
   "email": "collaborator@example.com",
   "invited_by": "user_ab12cd34ef56",
+  "role": "editor",                // editor | manager
   "token_hash": "sha256-of-random-invite-token",
   "created_at": "ISO",
   "expires_at": "ISO"               // 7 days after creation
 }
 ```
 
-Only the Space owner can invite collaborators. Existing accounts become editors
-immediately; invitations for unregistered email addresses are sent by SMTP and become
-editor memberships after the invitee signs in or registers with that same email.
+Owners can invite editors or managers; managers can invite editors and manage existing
+editors. Existing accounts receive access immediately; invitations for unregistered email
+addresses are sent by SMTP and become memberships with the invited role after the invitee
+signs in or registers with that same email. New Spaces can use the `task_management`,
+`shopping_list`, or `project_management` template.
 
 ### `days` — one document per Space per calendar day
 ```jsonc
