@@ -55,6 +55,7 @@ export default function Board() {
   const [days, setDays] = useState([]);
   const [hasMoreDays, setHasMoreDays] = useState(false);
   const [visibleDayCount, setVisibleDayCount] = useState(1);
+  const [loadingPreviousDays, setLoadingPreviousDays] = useState(false);
   const [backlog, setBacklog] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [viewMode, setViewMode] = useState(() => localStorage.getItem("pt_view") || "rich");
@@ -189,6 +190,7 @@ export default function Board() {
     const spaceId = spaceIdRef.current;
     const before = days[days.length - 1].date;
     loadingOlderDays.current = true;
+    setLoadingPreviousDays(true);
     try {
       const { data } = await api.get(`/board`, {
         params: { date: today, space_id: spaceId, include_all_days: false, before },
@@ -204,6 +206,7 @@ export default function Board() {
       toast.error("Failed to load previous days.");
     } finally {
       loadingOlderDays.current = false;
+      setLoadingPreviousDays(false);
     }
   };
 
@@ -616,6 +619,20 @@ export default function Board() {
                       {idx < visibleDays.length - 1 && <div className="h-px bg-border mt-14" />}
                     </section>
                   ))}
+                  {!q && (visibleDayCount < days.length || hasMoreDays) && (
+                    <div className="flex justify-center pb-10">
+                      <button
+                        type="button"
+                        data-testid="load-previous-days-btn"
+                        onClick={loadMoreVisualDays}
+                        disabled={loadingPreviousDays}
+                        className="inline-flex min-h-11 items-center gap-2 border border-border px-4 py-2 text-sm font-mono text-muted-foreground hover:text-foreground disabled:cursor-wait disabled:opacity-60"
+                      >
+                        {loadingPreviousDays && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />}
+                        {loadingPreviousDays ? "Loading previous days…" : "Load previous days"}
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </div>

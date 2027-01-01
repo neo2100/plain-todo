@@ -33,6 +33,7 @@ function SortableBlock({ id, data, children }) {
 
 export default function DayEditor({ date, content, viewMode, onChange, onMoveToBacklog }) {
   const [lines, setLines] = useState(() => parseContent(content));
+  const [activeLineIndex, setActiveLineIndex] = useState(null);
   const inputsRef = useRef([]);
   const focusTarget = useRef(null);
   const { setNodeRef: setDayDropRef, isOver: isDayOver } = useDroppable({ id: `day:${date}`, data: { date, type: "day" } });
@@ -142,7 +143,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
         if (lines[i].type === "task" && el.value === "") {
           e.preventDefault();
           removeLine(i);
-          setRevealedDeleteIndex(null);
+          setActiveLineIndex(null);
         } else if (lines[i].text === "" && lines.length > 1) { e.preventDefault(); removeLine(i); }
         else if (i > 0) {
           e.preventDefault();
@@ -193,14 +194,12 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
             value={line.text}
             onChange={(e) => updateText(i, e.target.value, e.target.selectionStart)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            onFocus={() => setRevealedDeleteIndex(null)}
+            onFocus={() => setActiveLineIndex(i)}
+            onBlur={() => setActiveLineIndex((current) => current === i ? null : current)}
             spellCheck={false}
             placeholder="Section title…"
             className="editor-input font-cabinet font-bold text-base tracking-tight uppercase text-foreground/80"
           />
-          <button data-testid="insert-line-btn" onClick={() => addLineAfter(i, "text")} className="text-muted-foreground hover:text-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" title="Add line below">
-            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-          </button>
         </div>
       );
     }
@@ -213,6 +212,8 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
             value={line.text}
             onChange={(e) => updateText(i, e.target.value, e.target.selectionStart)}
             onKeyDown={(e) => onKeyDown(e, i)}
+            onFocus={() => setActiveLineIndex(i)}
+            onBlur={() => setActiveLineIndex((current) => current === i ? null : current)}
             className="editor-input text-sm leading-6 py-1 h-6"
           />
         </div>
@@ -243,14 +244,13 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
           value={line.text}
           onChange={(e) => updateText(i, e.target.value, e.target.selectionStart)}
           onKeyDown={(e) => onKeyDown(e, i)}
+          onFocus={() => setActiveLineIndex(i)}
+          onBlur={() => setActiveLineIndex((current) => current === i ? null : current)}
           spellCheck={false}
           placeholder={line.type === "task" ? "task…" : line.type === "bullet" ? "note…" : ""}
           className={`editor-input text-sm leading-6 py-0.5 ${line.type === "task" && line.done ? "line-through text-muted-foreground/60" : "text-foreground"}`}
         />
         <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity pt-[2px]">
-          <button data-testid="insert-line-btn" onClick={() => addLineAfter(i, "text")} className="text-muted-foreground hover:text-foreground" title="Add line below (type - for a note, # for a section)">
-            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-          </button>
           {url && (
             <a href={url} target="_blank" rel="noreferrer" data-testid="open-link-btn" className="text-muted-foreground hover:text-foreground" title="Open link">
               <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -297,26 +297,44 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
       <SortableContext items={blockIds} strategy={verticalListSortingStrategy}>
         {blocks.map((block, pos) => (
           <SortableBlock key={blockIds[pos]} id={blockIds[pos]} data={{ date, pos, type: "block" }}>
-            <div className="space-y-0.5">
+              <div className="space-y-1">
               {block.lines.map((line, k) => (
-                <div key={block.start + k}>{renderRow(line, block.start + k)}</div>
-              ))}
-            </div>
+                  <div key={block.start + k}>
+                    {renderRow(line, block.start + k)}
+                    {activeLineIndex === block.start + k && (
+                      <div className="flex items-center gap-4 pl-6 pt-1">
+                        <button
+                          data-testid="add-task-btn"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => addLineAfter(block.start + k, "task")}
+                          className="inline-flex items-center gap-1 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} /> task
+                        </button>
+                        <button
+                          data-testid="add-bullet-btn"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => addLineAfter(block.start + k, "bullet")}
+                          className="inline-flex items-center gap-1 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} /> note
+                        </button>
+                        <button
+                          data-testid="add-section-btn"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => addLineAfter(block.start + k, "heading")}
+                          className="inline-flex items-center gap-1 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          <Hash className="h-3.5 w-3.5" strokeWidth={1.5} /> section
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
           </SortableBlock>
         ))}
-      </SortableContext>
-
-      <div className="flex items-center gap-4 pt-2 opacity-100 sm:opacity-0 sm:group-hover/day:opacity-100 transition-opacity">
-        <button data-testid="add-task-btn" onClick={() => addLineAfter(lines.length - 1, "task")} className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors">
-          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} /> task
-        </button>
-        <button data-testid="add-bullet-btn" onClick={() => addLineAfter(lines.length - 1, "bullet")} className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors">
-          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} /> note
-        </button>
-        <button data-testid="add-section-btn" onClick={() => addLineAfter(lines.length - 1, "heading")} className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors">
-          <Hash className="h-3.5 w-3.5" strokeWidth={1.5} /> section
-        </button>
-      </div>
+        </SortableContext>
     </div>
   );
 }
