@@ -208,7 +208,7 @@ export default function BacklogPanel({
                     <ContextMenuItem onSelect={() => moveSectionBy(index, -1)} disabled={index === 0}>
                       Move section up
                     </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => moveSectionBy(index, 1)} disabled={end >= items.length}>
+                    <ContextMenuItem onSelect={() => moveSectionBy(index, 1)} disabled={index + 1 + sectionItems.length >= items.length}>
                       Move section down
                     </ContextMenuItem>
                     <ContextMenuItem onSelect={() => moveToBoundary(index, "top")}>
