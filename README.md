@@ -23,7 +23,7 @@ Repo: https://github.com/neo2100/plain-todo/
   (daily / weekly / every N days). Empty date gaps are skipped — opening after a gap carries
   eligible tasks forward from the most recent saved day without creating entries for the missing dates.
 - **Backlog** — park tasks (side panel on desktop, drawer on mobile); drag a task in, send it
-  back to today with one click.
+  back to today, or schedule it on a future date from its context menu.
 - **Spaces** — keep separate daily tasks, backlogs, and rollover settings; start a new Space
   from simple task management, shopping list, or project management presets. Preset choices can
   be changed later in Settings. Owners can rename/delete Spaces, manage access, assign Editor
@@ -34,6 +34,9 @@ Repo: https://github.com/neo2100/plain-todo/
   Backlog (mouse + touch).
 - **Inline conversion** — start a line with `- `, `# ` or `[] ` to convert it live; select
   multiple lines in the single‑file view and bulk‑convert to Task / Note / Section.
+- **Plan future days** via the calendar picker, add tasks directly to those days, and show
+  planned days above today when needed. When a planned date becomes today, unfinished tasks
+  carry over and merge into matching sections.
 - **Add past days** via a calendar picker.
 - **Auth** — email/password (JWT) **and** Google sign‑in; each user starts with a private
   Personal Space.

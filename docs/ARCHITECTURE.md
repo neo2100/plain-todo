@@ -16,9 +16,10 @@
   move‑to‑backlog.
 - `components/FileEditor.jsx` — the single‑file view (all days in one textarea) with
   multi‑line Task/Note/Section conversion.
-- `components/BacklogPanel.jsx` — backlog list + drop target.
+- `components/BacklogPanel.jsx` — backlog list + drop target; task context actions can schedule
+  an item on a future date using the shared calendar.
 - `components/Header.jsx` — nav, Space switcher/creation, view toggle, save status, search,
-  help, settings, user menu.
+  help, settings, user menu, and the calendar for adding past or future dates.
 - `components/SettingsDialog.jsx`, `components/HelpSheet.jsx`.
 - `context/AuthContext.jsx` — auth state via `/api/auth/me`.
 - `lib/parser.js` — the text model: `parseContent`/`serializeLines`, `parseBlocks`/`groupEnd`
@@ -33,6 +34,15 @@ A day's content is a **plain string**. Each line is one of:
 Indentation (2 spaces = 1 level) nests items. A **task group** = a task plus the following
 lines until the next task at the same/shallower indent or a heading — this group is the unit
 that carries over, archives to the backlog and drags together.
+
+### Day planning and display
+Future plans use the existing `days` documents and plain-text content format; there is no
+separate planned-task store. The normal board request returns saved days on or after the
+requested date, while older days continue to load in pages. In the rich view, `Board.jsx`
+shows future days before today and lets the user show or hide that group. The Header calendar
+can create or open a day on any date. When scheduling a backlog task, the task and its notes
+are moved into the selected future day; if its backlog section has a matching heading there,
+the task is appended within that section.
 
 ## Backend (`backend/server.py`)
 - All endpoints are under `/api`.
@@ -55,7 +65,10 @@ that carries over, archives to the backlog and drags together.
   into `today`, honouring `rollover_enabled`, `carry_weekdays`, and
   `interval_mode`/`interval_days`. If the most recent saved day predates the configured scan
   window, the window extends back to it so empty date gaps do not hide tasks.
-  `settings.last_rollover_date` prevents running more than once per day.
+  `settings.last_rollover_date` prevents running more than once per day. Carried tasks merge
+  into a same-named existing section (case-insensitive, ignoring heading markers) on the target
+  day; unmatched sections and unsectioned tasks are appended without removing planned content.
+  Existing task-block duplicate detection still applies across the target day's content.
 
 ## Auth flows
 - **Email/password**: bcrypt hashes; JWT (7‑day) set as `access_token` httpOnly cookie.

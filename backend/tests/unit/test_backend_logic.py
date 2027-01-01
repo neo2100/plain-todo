@@ -174,6 +174,29 @@ def test_build_rollover_content_omits_empty_groups_and_preserves_sections():
     )
 
 
+def test_merge_rollover_content_adds_tasks_to_existing_matching_section():
+    planned_content = "# Work\n[ ] Planned task\n\n# Home\n[ ] Already planned"
+    section_groups = [
+        {"section": "# work", "blocks": [["[ ] Carried task"]]},
+        {"section": "# Other", "blocks": [["[ ] New section task"]]},
+        {"section": None, "blocks": [["[ ] Unsectioned task"]]},
+    ]
+
+    assert server._merge_rollover_content(planned_content, section_groups) == (
+        "# Work\n"
+        "[ ] Planned task\n"
+        "[ ] Carried task\n"
+        "\n"
+        "# Home\n"
+        "[ ] Already planned\n"
+        "\n"
+        "# Other\n"
+        "[ ] New section task\n"
+        "\n"
+        "[ ] Unsectioned task"
+    )
+
+
 def test_get_rollover_days_returns_none_when_disabled_or_already_run():
     assert server.get_rollover_days(
         {"rollover_enabled": False}, "2026-12-29"

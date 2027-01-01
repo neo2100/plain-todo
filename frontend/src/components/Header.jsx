@@ -41,6 +41,7 @@ export default function Header({
   const [searchOpen, setSearchOpen] = useState(Boolean(search));
   const searchInputRef = useRef(null);
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
+  const [mobileDayPickerOpen, setMobileDayPickerOpen] = useState(false);
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [spaceName, setSpaceName] = useState("");
   const [spaceTemplate, setSpaceTemplate] = useState("task_management");
@@ -272,21 +273,42 @@ export default function Header({
 
         <Popover open={dayPickerOpen} onOpenChange={setDayPickerOpen}>
           <PopoverTrigger asChild>
-            <Button data-testid="add-day-btn" variant="ghost" size="icon" className="hidden md:flex rounded-none" title="Add a past day">
+            <Button data-testid="add-day-btn" variant="ghost" size="icon" className="hidden md:flex rounded-none" title="Add a day">
               <CalendarPlus className="h-4 w-4" strokeWidth={1.5} />
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-auto p-0 rounded-none" data-testid="add-day-popover">
             <Calendar
               mode="single"
-              disabled={(d) => d > new Date()}
               onSelect={(d) => {
-                if (d) { onAddDay(toDateStr(d)); setDayPickerOpen(false); }
+                if (d) {
+                  onAddDay(toDateStr(d));
+                  setDayPickerOpen(false);
+                }
               }}
               initialFocus
             />
           </PopoverContent>
         </Popover>
+
+        <Dialog open={mobileDayPickerOpen} onOpenChange={setMobileDayPickerOpen}>
+          <DialogContent className="w-auto max-w-[calc(100vw-2rem)] rounded-none p-0">
+            <DialogHeader className="px-4 pt-4">
+              <DialogTitle>Add a day</DialogTitle>
+              <DialogDescription>Choose any date to add or open a day.</DialogDescription>
+            </DialogHeader>
+            <Calendar
+              mode="single"
+              onSelect={(date) => {
+                if (date) {
+                  onAddDay(toDateStr(date));
+                  setMobileDayPickerOpen(false);
+                }
+              }}
+              initialFocus
+            />
+          </DialogContent>
+        </Dialog>
 
         <Button
           data-testid="theme-toggle"
@@ -340,8 +362,8 @@ export default function Header({
               <FileText className="h-4 w-4 mr-2" strokeWidth={1.5} /> Single-file view
               {viewMode === "file" && <Check className="ml-auto h-4 w-4" strokeWidth={1.5} />}
             </DropdownMenuItem>
-            <DropdownMenuItem data-testid="mobile-add-day-btn" onSelect={() => setDayPickerOpen(true)} className="md:hidden rounded-none cursor-pointer">
-              <CalendarPlus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Add a past day
+            <DropdownMenuItem data-testid="mobile-add-day-btn" onSelect={() => setMobileDayPickerOpen(true)} className="md:hidden rounded-none cursor-pointer">
+              <CalendarPlus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Add a day
             </DropdownMenuItem>
             <DropdownMenuItem data-testid="mobile-theme-toggle" onSelect={() => setTheme(isDark ? "light" : "dark")} className="md:hidden rounded-none cursor-pointer">
               {isDark ? <Sun className="h-4 w-4 mr-2" strokeWidth={1.5} /> : <Moon className="h-4 w-4 mr-2" strokeWidth={1.5} />}
