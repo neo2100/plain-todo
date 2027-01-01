@@ -488,6 +488,37 @@ export default function Board() {
     scheduleSave(date, content);
   };
 
+  const deleteDay = async (date) => {
+    const spaceId = spaceIdRef.current;
+    if (!spaceId) {
+      toast.error("Unable to determine the active Space.");
+      return false;
+    }
+    const key = `${spaceId}:${date}`;
+    const pendingSave = pending.current[key];
+    clearTimeout(saveTimers.current[key]);
+    delete saveTimers.current[key];
+    delete pending.current[key];
+    setSaveStatus("saving");
+    try {
+      await api.delete(`/days/${date}`, { params: { space_id: spaceId } });
+      setDays((prev) => prev.filter((day) => day.date !== date));
+      if (date > today) {
+        setVisibleFutureDayCount((current) => Math.max(0, current - 1));
+      } else if (viewMode !== "file") {
+        setVisibleDayCount((current) => Math.max(0, current - 1));
+      }
+      setSaveStatus((status) => (Object.keys(pending.current).length ? status : "saved"));
+      toast.success("Day deleted.");
+      return true;
+    } catch (e) {
+      if (pendingSave) scheduleSave(date, pendingSave.content);
+      setSaveStatus("error");
+      toast.error(formatApiError(e.response?.data?.detail) || "Failed to delete day.");
+      return false;
+    }
+  };
+
   const saveBacklog = (items) => {
     setBacklog(items);
     safePut(`/backlog`, { items });
@@ -829,6 +860,7 @@ export default function Board() {
                         content={day.content}
                         viewMode={viewMode}
                         onChange={(c) => updateDay(day.date, c)}
+                        onDeleteDay={deleteDay}
                         onMoveToBacklog={addBacklog}
                         onMoveSectionToBacklog={addBacklogSection}
                       />

@@ -1712,6 +1712,20 @@ async def save_day(
     return {"ok": True}
 
 
+@api_router.delete("/days/{date}")
+async def delete_day(
+    date: str,
+    space_id: Optional[str] = None,
+    user: dict = Depends(get_current_user),
+):
+    if not valid_date(date):
+        raise HTTPException(status_code=400, detail="Invalid date")
+    space = await get_accessible_space(user["user_id"], space_id)
+    require_space_write_access(space)
+    await db.days.delete_one({"space_id": space["space_id"], "date": date})
+    return {"ok": True}
+
+
 @api_router.put("/backlog")
 async def save_backlog(
     body: BacklogInput,

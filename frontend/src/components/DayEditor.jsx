@@ -8,6 +8,10 @@ import { CSS } from "@dnd-kit/utilities";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Plus, Archive, ExternalLink, GripVertical, Hash, Trash2 } from "lucide-react";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const MAX_INDENT = 6;
 
@@ -31,7 +35,67 @@ function SortableBlock({ id, data, isHeading, children }) {
   );
 }
 
-export default function DayEditor({ date, content, viewMode, onChange, onMoveToBacklog, onMoveSectionToBacklog }) {
+function DeleteDayButton({ date, content, onDeleteDay }) {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const isEmpty = !(content || "").trim();
+
+  const deleteDay = async () => {
+    setDeleting(true);
+    const deleted = await onDeleteDay(date);
+    setDeleting(false);
+    if (deleted) setDialogOpen(false);
+  };
+
+  const requestDelete = () => {
+    if (isEmpty) {
+      deleteDay();
+    } else {
+      setDialogOpen(true);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="delete-day-btn"
+        onClick={requestDelete}
+        disabled={deleting}
+        className="inline-flex h-6 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-destructive disabled:opacity-50 opacity-100 sm:opacity-0 sm:group-hover/day:opacity-100 sm:group-focus-within/day:opacity-100 transition-opacity"
+        title="Delete day"
+        aria-label={`Delete day ${date}`}
+      >
+        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+      </button>
+      <AlertDialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this day?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the day and all of its content.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                deleteDay();
+              }}
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete day
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+export default function DayEditor({ date, content, viewMode, onChange, onDeleteDay, onMoveToBacklog, onMoveSectionToBacklog }) {
   const [lines, setLines] = useState(() => parseContent(content));
   const [activeLineIndex, setActiveLineIndex] = useState(null);
   const inputsRef = useRef([]);
@@ -223,14 +287,19 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
   // ---- Plain-text mode ----
   if (viewMode === "plain") {
     return (
-      <Textarea
-        data-testid="plain-editor"
-        value={content}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={"# Section title\n[ ] a task\n  - a note under it\n[ ] another task\nhttps://a-link.com"}
-        className="editor-input min-h-[120px] text-sm leading-7 rounded-none border-0 focus-visible:ring-0 px-0 py-0 shadow-none"
-        rows={Math.max(4, (content || "").split("\n").length + 1)}
-      />
+      <>
+        <div className="flex justify-end">
+          <DeleteDayButton date={date} content={content} onDeleteDay={onDeleteDay} />
+        </div>
+        <Textarea
+          data-testid="plain-editor"
+          value={content}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={"# Section title\n[ ] a task\n  - a note under it\n[ ] another task\nhttps://a-link.com"}
+          className="editor-input min-h-[120px] text-sm leading-7 rounded-none border-0 focus-visible:ring-0 px-0 py-0 shadow-none"
+          rows={Math.max(4, (content || "").split("\n").length + 1)}
+        />
+      </>
     );
   }
 
@@ -364,19 +433,23 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
   );
 
   return (
-    <div ref={setDayDropRef} className={`space-y-0.5 rounded-none transition-colors ${isDayOver ? "ring-2 ring-foreground/30 ring-inset" : ""}`} data-testid={`day-drop-${date}`}>
-      {lines.length === 0 && (
-        <button
-          data-testid="empty-add-task"
-          onClick={() => { focusTarget.current = { index: 0, pos: 0 }; commit([{ type: "task", text: "", indent: 0, done: false }]); }}
-          className="text-sm font-mono text-muted-foreground/60 hover:text-foreground transition-colors py-1"
-        >
-          <span className="opacity-60">[ ]</span> add your first task…
-        </button>
-      )}
+    <>
+      <div className="flex justify-end">
+        <DeleteDayButton date={date} content={content} onDeleteDay={onDeleteDay} />
+      </div>
+      <div ref={setDayDropRef} className={`space-y-0.5 rounded-none transition-colors ${isDayOver ? "ring-2 ring-foreground/30 ring-inset" : ""}`} data-testid={`day-drop-${date}`}>
+        {lines.length === 0 && (
+          <button
+            data-testid="empty-add-task"
+            onClick={() => { focusTarget.current = { index: 0, pos: 0 }; commit([{ type: "task", text: "", indent: 0, done: false }]); }}
+            className="text-sm font-mono text-muted-foreground/60 hover:text-foreground transition-colors py-1"
+          >
+            <span className="opacity-60">[ ]</span> add your first task…
+          </button>
+        )}
 
-      <SortableContext items={blockIds} strategy={verticalListSortingStrategy}>
-        {blocks.map((block, pos) => (
+        <SortableContext items={blockIds} strategy={verticalListSortingStrategy}>
+          {blocks.map((block, pos) => (
           <SortableBlock key={blockIds[pos]} id={blockIds[pos]} data={{ date, pos, type: "block" }} isHeading={block.lines[0].type === "heading"}>
               <div className="space-y-1">
               {block.lines.map((line, k) => (
@@ -424,8 +497,9 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
                 ))}
               </div>
           </SortableBlock>
-        ))}
+          ))}
         </SortableContext>
-    </div>
+      </div>
+    </>
   );
 }
