@@ -76,7 +76,7 @@ class TestAddPastDay:
     def test_visual_board_pages_previous_days(self, user):
         s, _ = user
         today = today_str()
-        past_dates = [offset_str(-offset) for offset in (3, 8, 15)]
+        past_dates = [offset_str(-offset) for offset in (3, 8, 15, 20, 25, 30, 35)]
         for past in past_dates:
             assert s.put(f"{API}/days/{past}", json={"content": past}).status_code == 200
 
@@ -93,8 +93,21 @@ class TestAddPastDay:
             params={"date": today, "include_all_days": "false", "before": today},
         )
         assert previous.status_code == 200, previous.text
-        assert [day["date"] for day in previous.json()["days"]] == sorted(past_dates, reverse=True)
-        assert previous.json()["has_more_days"] is False
+        ordered_past_dates = sorted(past_dates, reverse=True)
+        assert [day["date"] for day in previous.json()["days"]] == ordered_past_dates[:5]
+        assert previous.json()["has_more_days"] is True
+
+        remaining = s.get(
+            f"{API}/board",
+            params={
+                "date": today,
+                "include_all_days": "false",
+                "before": ordered_past_dates[4],
+            },
+        )
+        assert remaining.status_code == 200, remaining.text
+        assert [day["date"] for day in remaining.json()["days"]] == ordered_past_dates[5:]
+        assert remaining.json()["has_more_days"] is False
 
     def test_empty_past_day_upsert_is_returned_by_board(self, user):
         s, _ = user

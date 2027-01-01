@@ -1618,16 +1618,17 @@ async def get_board(
             {"_id": 1},
         ) is not None
     else:
+        page_size = 5
         page = (
             await db.days.find(
                 {"space_id": sid, "date": {"$lt": before}},
                 {"_id": 0},
             )
             .sort("date", -1)
-            .to_list(21)
+            .to_list(page_size + 1)
         )
-        has_more_days = len(page) > 20
-        days = page[:20]
+        has_more_days = len(page) > page_size
+        days = page[:page_size]
 
     backlog = await db.backlog.find_one(
         {"space_id": sid},

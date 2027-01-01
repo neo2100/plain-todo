@@ -201,6 +201,7 @@ export default function Board() {
         return [...current, ...data.days.filter((day) => !dates.has(day.date))]
           .sort((a, b) => (a.date < b.date ? 1 : -1));
       });
+      setVisibleDayCount((current) => current + data.days.length);
       setHasMoreDays(Boolean(data.has_more_days));
     } catch (e) {
       toast.error("Failed to load previous days.");
@@ -222,7 +223,7 @@ export default function Board() {
   const loadMoreVisualDays = () => {
     if (viewMode === "file") return;
     if (visibleDayCount < days.length) {
-      setVisibleDayCount(Math.min(visibleDayCount + 20, days.length));
+      setVisibleDayCount(Math.min(visibleDayCount + 5, days.length));
     } else {
       loadPreviousDays();
     }
