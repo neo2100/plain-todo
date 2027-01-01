@@ -40,7 +40,10 @@ export default function BacklogPanel({ items, onChange, onMoveToToday, panelId }
   };
 
   const addSection = () => {
-    onChange([...items, { id: Math.random().toString(36).slice(2, 12), text: "", done: false, notes: "", type: "section" }]);
+    const text = draft.trim();
+    if (!text) return;
+    onChange([...items, { id: Math.random().toString(36).slice(2, 12), text, done: false, notes: "", type: "section" }]);
+    setDraft("");
   };
 
   const updateItem = (id, patch) => onChange(items.map((it) => (it.id === id ? { ...it, ...patch } : it)));

@@ -152,10 +152,17 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
     const el = e.target;
     if (e.key === "Enter") {
       e.preventDefault();
+      const cur = lines[i];
+      if (cur.type === "heading") {
+        const next = lines.slice();
+        next.splice(i + 1, 0, { type: "task", text: "", indent: 0, done: false });
+        focusTarget.current = { index: i + 1, pos: 0 };
+        commit(next);
+        return;
+      }
       const pos = el.selectionStart ?? el.value.length;
       const before = el.value.slice(0, pos);
       const after = el.value.slice(pos);
-      const cur = lines[i];
       const nextType = cur.type === "task" ? "task" : cur.type === "bullet" ? "bullet" : "text";
       const next = lines.slice();
       next[i] = { ...cur, text: before };
