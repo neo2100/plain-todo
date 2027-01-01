@@ -16,6 +16,8 @@ Repo: https://github.com/neo2100/plain-todo/
 - **Three views** — rich interactive editor, per‑day plain text, and a **single‑file** view
   that shows *all* days as one big text file (with `=== YYYY-MM-DD ===` day separators).
 - **Grouped tasks** — notes / sub‑tasks written under a task belong to it and move with it.
+- **Section-end add actions** — the rich editor keeps task, note and section actions available
+  at the end of every section, as well as on the focused line.
 - **Checkbox cascade** — checking a parent checks its sub‑tasks; a parent auto‑checks when
   all its children are done (unchecking stays independent).
 - **Auto carry‑over** — unfinished tasks roll to the next day. Configurable: enable/disable,
