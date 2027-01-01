@@ -1,9 +1,14 @@
 import { useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, ArrowUpRight, X, Archive, Hash, GripVertical } from "lucide-react";
+import {
+  Plus, ArrowUpRight, X, Archive, Hash, GripVertical, ChevronUp, ChevronDown,
+} from "lucide-react";
+import {
+  ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 
 function SortableBacklogRow({ id, data, children }) {
   const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id, data });
@@ -40,7 +45,10 @@ export default function BacklogPanel({ items, onChange, onMoveToToday, panelId }
   };
 
   const addSection = () => {
-    onChange([...items, { id: Math.random().toString(36).slice(2, 12), text: "", done: false, notes: "", type: "section" }]);
+    const text = draft.trim();
+    if (!text) return;
+    onChange([...items, { id: Math.random().toString(36).slice(2, 12), text, done: false, notes: "", type: "section" }]);
+    setDraft("");
   };
 
   const updateItem = (id, patch) => onChange(items.map((it) => (it.id === id ? { ...it, ...patch } : it)));
@@ -55,6 +63,61 @@ export default function BacklogPanel({ items, onChange, onMoveToToday, panelId }
     let end = index + 1;
     while (end < items.length && items[end].type !== "section") end++;
     return items.slice(index + 1, end);
+  };
+  const taskBoundsAt = (index) => {
+    let start = 0;
+    for (let i = index - 1; i >= 0; i--) {
+      if (items[i].type === "section") {
+        start = i + 1;
+        break;
+      }
+    }
+    let end = index + 1;
+    while (end < items.length && items[end].type !== "section") end++;
+    return { start, end: end - 1 };
+  };
+  const moveTaskTo = (index, destination) => {
+    const { start, end } = taskBoundsAt(index);
+    const target = Math.max(start, Math.min(end, destination));
+    if (target !== index) onChange(arrayMove(items, index, target));
+  };
+  const moveTaskBy = (index, delta) => moveTaskTo(index, index + delta);
+  const moveToBoundary = (index, direction) => {
+    if (items[index].type !== "section") {
+      const { start, end } = taskBoundsAt(index);
+      moveTaskTo(index, direction === "top" ? start : end);
+      return;
+    }
+    let end = index + 1;
+    while (end < items.length && items[end].type !== "section") end++;
+    const section = items.slice(index, end);
+    const remaining = items.filter((_, itemIndex) => itemIndex < index || itemIndex >= end);
+    remaining.splice(direction === "top" ? 0 : remaining.length, 0, ...section);
+    onChange(remaining);
+  };
+  const moveSectionBy = (index, delta) => {
+    let end = index + 1;
+    while (end < items.length && items[end].type !== "section") end++;
+    if (delta < 0 && index > 0) {
+      let previousStart = index - 1;
+      while (previousStart > 0 && items[previousStart - 1].type !== "section") previousStart--;
+      const previous = items.slice(previousStart, index);
+      onChange([
+        ...items.slice(0, previousStart),
+        ...items.slice(index, end),
+        ...previous,
+        ...items.slice(end),
+      ]);
+    } else if (delta > 0 && end < items.length) {
+      let nextEnd = end + 1;
+      while (nextEnd < items.length && items[nextEnd].type !== "section") nextEnd++;
+      onChange([
+        ...items.slice(0, index),
+        ...items.slice(end, nextEnd),
+        ...items.slice(index, end),
+        ...items.slice(nextEnd),
+      ]);
+    }
   };
   const removeSectionGroup = (index) => {
     let end = index + 1;
@@ -103,30 +166,48 @@ export default function BacklogPanel({ items, onChange, onMoveToToday, panelId }
             const sectionItems = sectionItemsAt(index);
             return (
               <SortableBacklogRow key={it.id} id={`backlog:${panelId}:${it.id}`} data={{ type: "backlogItem", index }}>
-                <div className="flex items-center gap-2 py-2 border-b border-border/50">
-                  <Hash className="h-4 w-4 text-muted-foreground flex-shrink-0" strokeWidth={2} />
-                  <input
-                    data-testid="backlog-section-input"
-                    value={it.text}
-                    onChange={(e) => updateItem(it.id, { text: e.target.value })}
-                    placeholder="Section title…"
-                    className="editor-input font-cabinet font-bold text-sm tracking-tight uppercase text-foreground/80"
-                  />
-                  <button
-                    data-testid="backlog-section-move-btn"
-                    onClick={() => {
-                      onMoveToToday({ ...it, items: sectionItems });
-                      removeSectionGroup(index);
-                    }}
-                    className="text-muted-foreground hover:text-foreground"
-                    title="Move section to today"
-                  >
-                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  </button>
-                  <button data-testid="backlog-section-delete-btn" onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))} className="text-muted-foreground hover:text-destructive" title="Remove section">
-                    <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  </button>
-                </div>
+                <ContextMenu>
+                  <ContextMenuTrigger asChild>
+                    <div className="flex items-center gap-2 py-2 border-b border-border/50">
+                      <Hash className="h-4 w-4 text-muted-foreground flex-shrink-0" strokeWidth={2} />
+                      <input
+                        data-testid="backlog-section-input"
+                        value={it.text}
+                        onChange={(e) => updateItem(it.id, { text: e.target.value })}
+                        placeholder="Section title…"
+                        className="editor-input font-cabinet font-bold text-sm tracking-tight uppercase text-foreground/80"
+                      />
+                      <button
+                        data-testid="backlog-section-move-btn"
+                        onClick={() => {
+                          onMoveToToday({ ...it, items: sectionItems });
+                          removeSectionGroup(index);
+                        }}
+                        className="text-muted-foreground hover:text-foreground"
+                        title="Move section to today"
+                      >
+                        <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      </button>
+                      <button data-testid="backlog-section-delete-btn" onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))} className="text-muted-foreground hover:text-destructive" title="Remove section">
+                        <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      </button>
+                    </div>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem onSelect={() => moveSectionBy(index, -1)} disabled={index === 0}>
+                      Move section up
+                    </ContextMenuItem>
+                    <ContextMenuItem onSelect={() => moveSectionBy(index, 1)} disabled={end >= items.length}>
+                      Move section down
+                    </ContextMenuItem>
+                    <ContextMenuItem onSelect={() => moveToBoundary(index, "top")}>
+                      Move section to top
+                    </ContextMenuItem>
+                    <ContextMenuItem onSelect={() => moveToBoundary(index, "bottom")}>
+                      Move section to bottom
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
               </SortableBacklogRow>
             );
           }
@@ -134,43 +215,92 @@ export default function BacklogPanel({ items, onChange, onMoveToToday, panelId }
           const noteLines = (it.notes || "").split("\n").filter((l) => l.trim() !== "");
           return (
             <SortableBacklogRow key={it.id} id={`backlog:${panelId}:${it.id}`} data={{ type: "backlogItem", index }}>
-              <div className="group py-2 border-b border-border/50">
-                <div className="flex items-start gap-2.5">
-                  <Checkbox
-                    data-testid="backlog-checkbox"
-                    checked={it.done}
-                    onCheckedChange={(v) => updateItem(it.id, { done: !!v })}
-                    className="rounded-none h-4 w-4 mt-0.5 border-foreground/40 data-[state=checked]:bg-foreground data-[state=checked]:border-foreground"
-                  />
-                  <input
-                    data-testid="backlog-item-input"
-                    value={it.text}
-                    onChange={(e) => updateItem(it.id, { text: e.target.value })}
-                    spellCheck={false}
-                    className={`editor-input text-sm leading-6 ${it.done ? "line-through text-muted-foreground/60" : ""}`}
-                  />
-                  <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity mt-0.5">
-                    {url && (
-                      <a href={url} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground" title="Open link">
-                        <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </a>
+              <ContextMenu>
+                <ContextMenuTrigger asChild>
+                  <div className="group py-2 border-b border-border/50">
+                    <div className="flex items-start gap-2.5">
+                      <Checkbox
+                        data-testid="backlog-checkbox"
+                        checked={it.done}
+                        onCheckedChange={(v) => updateItem(it.id, { done: !!v })}
+                        className="rounded-none h-4 w-4 mt-0.5 border-foreground/40 data-[state=checked]:bg-foreground data-[state=checked]:border-foreground"
+                      />
+                      <input
+                        data-testid="backlog-item-input"
+                        value={it.text}
+                        onChange={(e) => updateItem(it.id, { text: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.ctrlKey && e.key === "ArrowUp") {
+                            e.preventDefault();
+                            moveToBoundary(index, "top");
+                          } else if (e.ctrlKey && e.key === "ArrowDown") {
+                            e.preventDefault();
+                            moveToBoundary(index, "bottom");
+                          }
+                        }}
+                        spellCheck={false}
+                        className={`editor-input text-sm leading-6 ${it.done ? "line-through text-muted-foreground/60" : ""}`}
+                      />
+                      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity mt-0.5">
+                        <button
+                          data-testid="backlog-move-up-btn"
+                          onClick={() => moveTaskBy(index, -1)}
+                          disabled={index <= taskBoundsAt(index).start}
+                          className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          title="Move task up"
+                          aria-label="Move task up"
+                        >
+                          <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          data-testid="backlog-move-down-btn"
+                          onClick={() => moveTaskBy(index, 1)}
+                          disabled={index >= taskBoundsAt(index).end}
+                          className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          title="Move task down"
+                          aria-label="Move task down"
+                        >
+                          <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                        {url && (
+                          <a href={url} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground" title="Open link">
+                            <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </a>
+                        )}
+                        <button data-testid="backlog-move-today-btn" onClick={() => { onMoveToToday(it, sectionNameAt(index)); removeItem(it.id); }} className="text-muted-foreground hover:text-foreground" title="Move to today">
+                          <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                        <button data-testid="backlog-delete-btn" onClick={() => removeItem(it.id)} className="text-muted-foreground hover:text-destructive" title="Delete">
+                          <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                      </div>
+                    </div>
+                    {noteLines.length > 0 && (
+                      <div className="pl-6 mt-1 space-y-0.5">
+                        {noteLines.map((nl, k) => (
+                          <p key={k} className="text-xs font-mono text-muted-foreground truncate">{nl}</p>
+                        ))}
+                      </div>
                     )}
-                    <button data-testid="backlog-move-today-btn" onClick={() => { onMoveToToday(it, sectionNameAt(index)); removeItem(it.id); }} className="text-muted-foreground hover:text-foreground" title="Move to today">
-                      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    </button>
-                    <button data-testid="backlog-delete-btn" onClick={() => removeItem(it.id)} className="text-muted-foreground hover:text-destructive" title="Delete">
-                      <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    </button>
                   </div>
-                </div>
-                {noteLines.length > 0 && (
-                  <div className="pl-6 mt-1 space-y-0.5">
-                    {noteLines.map((nl, k) => (
-                      <p key={k} className="text-xs font-mono text-muted-foreground truncate">{nl}</p>
-                    ))}
-                  </div>
-                )}
-              </div>
+                </ContextMenuTrigger>
+                <ContextMenuContent>
+                  <ContextMenuItem onSelect={() => moveToBoundary(index, "top")}>
+                    Move task to top of section
+                    <ContextMenuShortcut>Ctrl+↑</ContextMenuShortcut>
+                  </ContextMenuItem>
+                  <ContextMenuItem onSelect={() => moveToBoundary(index, "bottom")}>
+                    Move task to bottom of section
+                    <ContextMenuShortcut>Ctrl+↓</ContextMenuShortcut>
+                  </ContextMenuItem>
+                  <ContextMenuItem onSelect={() => moveTaskBy(index, -1)} disabled={index <= taskBoundsAt(index).start}>
+                    Move task up one
+                  </ContextMenuItem>
+                  <ContextMenuItem onSelect={() => moveTaskBy(index, 1)} disabled={index >= taskBoundsAt(index).end}>
+                    Move task down one
+                  </ContextMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
             </SortableBacklogRow>
           );
         })}

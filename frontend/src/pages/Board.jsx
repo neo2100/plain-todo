@@ -491,27 +491,63 @@ export default function Board() {
     toast("Moved to backlog");
   };
 
+  const addBacklogSection = (sectionName, sectionLines) => {
+    let next = ensureBacklogSection(backlog, sectionName);
+    parseBlocks(sectionLines).forEach((block) => {
+      const taskIndex = block.lines.findIndex((line) => line.type === "task");
+      if (taskIndex < 0) return;
+      const task = block.lines[taskIndex];
+      const notes = block.lines
+        .filter((_, index) => index !== taskIndex)
+        .map((line) => ({ ...line, indent: Math.max(0, (line.indent || 0) - (task.indent || 0)) }));
+      next = appendBacklogTask(next, task.text, serializeLines(notes), sectionName, Boolean(task.done));
+    });
+    saveBacklog(next);
+    toast("Moved section to backlog");
+  };
+
   const moveBacklogToToday = (item, sectionName = "") => {
     const group = [];
     if (item.type === "section") {
-      group.push({ type: "heading", text: item.text, indent: 0 });
       (item.items || []).forEach((sectionItem) => {
         group.push({ type: "task", text: sectionItem.text, indent: 0, done: Boolean(sectionItem.done) });
         parseContent(sectionItem.notes || "").forEach((line) => group.push({ ...line }));
       });
+      appendToTodaySection(item.text, group);
     } else {
-      const currentLines = parseContent(contentOf(today));
-      const currentLastLine = currentLines[currentLines.length - 1];
-      if (sectionName && !(currentLastLine?.type === "heading" && currentLastLine.text === sectionName)) {
-        group.push({ type: "heading", text: sectionName, indent: 0 });
-      }
       group.push({ type: "task", text: item.text, indent: 0, done: Boolean(item.done) });
       parseContent(item.notes || "").forEach((line) => group.push({ ...line }));
+      if (sectionName) {
+        appendToTodaySection(sectionName, group);
+      } else {
+        const current = contentOf(today).trim();
+        const groupText = serializeLines(group);
+        updateDay(today, current ? `${current}\n${groupText}` : groupText);
+      }
     }
-    const groupText = serializeLines(group);
-    const cur = contentOf(today).trim();
-    updateDay(today, cur ? `${cur}\n${groupText}` : groupText);
     toast(item.type === "section" ? "Moved section to today" : "Moved to today");
+  };
+
+  const appendToTodaySection = (sectionName, group) => {
+    const lines = parseContent(contentOf(today));
+    const normalizedName = sectionName.trim().toLocaleLowerCase();
+    let headingIndex = -1;
+    lines.forEach((line, index) => {
+      if (line.type === "heading" && line.text.trim().toLocaleLowerCase() === normalizedName) {
+        headingIndex = index;
+      }
+    });
+
+    if (headingIndex < 0) {
+      if (lines.length > 0) lines.push({ type: "blank", text: "", indent: 0 });
+      lines.push({ type: "heading", text: sectionName, indent: 0 }, ...group);
+    } else {
+      let sectionEnd = headingIndex + 1;
+      while (sectionEnd < lines.length && lines[sectionEnd].type !== "heading") sectionEnd++;
+      while (sectionEnd > headingIndex + 1 && lines[sectionEnd - 1].type === "blank") sectionEnd--;
+      lines.splice(sectionEnd, 0, ...group);
+    }
+    updateDay(today, serializeLines(lines));
   };
 
   const saveSettings = (next) => {
@@ -736,6 +772,7 @@ export default function Board() {
                         viewMode={viewMode}
                         onChange={(c) => updateDay(day.date, c)}
                         onMoveToBacklog={addBacklog}
+                        onMoveSectionToBacklog={addBacklogSection}
                       />
                       {idx < visibleDays.length - 1 && <div className="h-px bg-border mt-14" />}
                     </section>
