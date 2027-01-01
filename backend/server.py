@@ -1144,6 +1144,18 @@ async def list_spaces(user: dict = Depends(get_current_user)):
         {"space_id": {"$in": space_ids}}, {"_id": 0}
     ).sort("created_at", 1).to_list(1000)
     roles = {membership["space_id"]: membership["role"] for membership in memberships}
+    shared_memberships = await db.space_members.find(
+        {"space_id": {"$in": space_ids}}, {"_id": 0, "space_id": 1}
+    ).to_list(10000)
+    shared_space_ids = {
+        membership["space_id"] for membership in shared_memberships
+    }
+    pending_invitations = await db.space_invitations.find(
+        {"space_id": {"$in": space_ids}}, {"_id": 0, "space_id": 1}
+    ).to_list(10000)
+    shared_space_ids.update(
+        invitation["space_id"] for invitation in pending_invitations
+    )
     return {
         "spaces": [
             {
@@ -1153,6 +1165,7 @@ async def list_spaces(user: dict = Depends(get_current_user)):
                 "is_default": space.get("is_default", False),
                 "template": space.get("template", "task_management"),
                 "role": roles[space["space_id"]],
+                "shared": space["space_id"] in shared_space_ids,
             }
             for space in spaces
         ]

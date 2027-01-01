@@ -2,7 +2,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import {
   CheckSquare, Sun, Moon, Settings, LogOut, Search, X, PanelRight, ListChecks, CalendarPlus, RefreshCw,
-  FileText, HelpCircle, Github, Check, Loader2, AlertCircle, Plus, MailPlus,
+  FileText, HelpCircle, Github, Check, Loader2, AlertCircle, Plus, MailPlus, UsersRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -181,12 +181,24 @@ export default function Header({
         <div className="flex items-center gap-1">
           <Select value={activeSpaceId || ""} onValueChange={onSwitchSpace}>
             <SelectTrigger data-testid="space-switcher" className="h-9 w-[92px] sm:w-40 rounded-none text-xs">
-              <SelectValue placeholder="Choose Space" />
+              <SelectValue placeholder="Choose Space">
+                <span className="flex items-center gap-1.5 truncate">
+                  {activeSpace?.shared && (
+                    <UsersRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Shared Space" />
+                  )}
+                  <span className="truncate">{activeSpace?.name || "Choose Space"}</span>
+                </span>
+              </SelectValue>
             </SelectTrigger>
             <SelectContent align="end">
               {spaces.map((space) => (
                 <SelectItem key={space.space_id} value={space.space_id}>
-                  {space.name}
+                  <span className="flex items-center gap-2">
+                    {space.shared && (
+                      <UsersRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Shared Space" />
+                    )}
+                    <span>{space.name}</span>
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>

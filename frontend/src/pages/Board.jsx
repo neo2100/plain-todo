@@ -256,6 +256,7 @@ export default function Board() {
       } else {
         toast.success(`Space shared with ${data.email}`);
       }
+      await refreshSpaces();
       if (spaceId === activeSpaceId) await refreshSpaceMembers(spaceId);
       return true;
     } catch (e) {

@@ -399,6 +399,12 @@ class TestSpaces:
                 item for item in spaces if item["space_id"] == space["space_id"]
             )
             assert shared_space["role"] == "editor"
+            assert shared_space["shared"] is True
+            owner_space = next(
+                item for item in sessions[0].get(f"{API}/spaces").json()["spaces"]
+                if item["space_id"] == space["space_id"]
+            )
+            assert owner_space["shared"] is True
             assert sessions[1].get(
                 f"{API}/board",
                 params={"date": today_str(), "space_id": space["space_id"]},
