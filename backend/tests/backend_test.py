@@ -292,6 +292,7 @@ class TestSpaces:
 
             personal = sessions[0].get(f"{API}/spaces").json()["spaces"]
             personal_space = next(space for space in personal if space["is_default"])
+            assert personal_space["shared"] is False
             created = sessions[0].post(
                 f"{API}/spaces", json={"name": "TEST project"}
             )
