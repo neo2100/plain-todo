@@ -196,6 +196,7 @@ class BacklogItem(BaseModel):
     text: str
     done: bool = False
     notes: str = ""
+    type: str = "task"
 
 
 class BacklogInput(BaseModel):

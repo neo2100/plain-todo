@@ -458,18 +458,38 @@ export default function Board() {
     safePut(`/backlog`, { items });
   };
 
-  const addBacklog = (text, notes = "") => {
-    saveBacklog([...backlog, { id: Math.random().toString(36).slice(2, 12), text, done: false, notes }]);
+  const addBacklog = (text, notes = "", sectionName = "") => {
+    const next = backlog.slice();
+    const currentSection = [...next].reverse().find((item) => item.type === "section")?.text || "";
+    if (sectionName && currentSection !== sectionName) {
+      next.push({ id: Math.random().toString(36).slice(2, 12), text: sectionName, done: false, notes: "", type: "section" });
+    }
+    next.push({ id: Math.random().toString(36).slice(2, 12), text, done: false, notes, type: "task" });
+    saveBacklog(next);
     toast("Moved to backlog");
   };
 
-  const moveBacklogToToday = (item) => {
-    const group = [{ type: "task", text: item.text, indent: 0, done: false }];
-    parseContent(item.notes || "").forEach((l) => group.push({ ...l }));
+  const moveBacklogToToday = (item, sectionName = "") => {
+    const group = [];
+    if (item.type === "section") {
+      group.push({ type: "heading", text: item.text, indent: 0 });
+      (item.items || []).forEach((sectionItem) => {
+        group.push({ type: "task", text: sectionItem.text, indent: 0, done: Boolean(sectionItem.done) });
+        parseContent(sectionItem.notes || "").forEach((line) => group.push({ ...line }));
+      });
+    } else {
+      const currentLines = parseContent(contentOf(today));
+      const currentLastLine = currentLines[currentLines.length - 1];
+      if (sectionName && !(currentLastLine?.type === "heading" && currentLastLine.text === sectionName)) {
+        group.push({ type: "heading", text: sectionName, indent: 0 });
+      }
+      group.push({ type: "task", text: item.text, indent: 0, done: Boolean(item.done) });
+      parseContent(item.notes || "").forEach((line) => group.push({ ...line }));
+    }
     const groupText = serializeLines(group);
     const cur = contentOf(today).trim();
     updateDay(today, cur ? `${cur}\n${groupText}` : groupText);
-    toast("Moved to today");
+    toast(item.type === "section" ? "Moved section to today" : "Moved to today");
   };
 
   const saveSettings = (next) => {
@@ -492,19 +512,27 @@ export default function Board() {
     });
   };
 
+  const blockGroupEnd = (blocks, pos) => {
+    if (blocks[pos]?.lines[0]?.type !== "heading") return pos + 1;
+    let end = pos + 1;
+    while (end < blocks.length && blocks[end].lines[0]?.type !== "heading") end++;
+    return end;
+  };
+
   const moveGroupAcrossDays = (fromDate, fromPos, toDate, toPos) => {
     const srcBlocks = parseBlocks(parseContent(contentOf(fromDate)));
-    const block = srcBlocks[fromPos];
-    if (!block) return;
-    const groupLines = block.lines;
-    const remaining = srcBlocks.filter((_, i) => i !== fromPos);
+    if (!srcBlocks[fromPos]) return;
+    const groupEnd = blockGroupEnd(srcBlocks, fromPos);
+    const movingBlocks = srcBlocks.slice(fromPos, groupEnd);
+    const groupLines = blocksToLines(movingBlocks);
+    const remaining = srcBlocks.filter((_, i) => i < fromPos || i >= groupEnd);
     updateDay(fromDate, serializeLines(blocksToLines(remaining)));
 
     const dstBlocks = parseBlocks(parseContent(contentOf(toDate)));
     const at = toPos == null ? dstBlocks.length : Math.min(toPos, dstBlocks.length);
-    dstBlocks.splice(at, 0, { start: 0, lines: groupLines });
+    dstBlocks.splice(at, 0, ...movingBlocks.map((block) => ({ ...block, start: 0 })));
     updateDay(toDate, serializeLines(blocksToLines(dstBlocks)));
-    toast("Moved to another day");
+    toast(movingBlocks[0].lines[0]?.type === "heading" ? "Moved section to another day" : "Moved to another day");
   };
 
   const onDragEnd = (event) => {
@@ -516,8 +544,37 @@ export default function Board() {
     // Dropped onto the backlog zone -> move the whole task group.
     if (over.id === "backlog") {
       const blocks = parseBlocks(parseContent(contentOf(a.date)));
+      if (!blocks[a.pos]) return;
+      const end = blockGroupEnd(blocks, a.pos);
+      const movingBlocks = blocks.slice(a.pos, end);
+      const isSection = movingBlocks[0].lines[0]?.type === "heading";
+      if (isSection) {
+        const heading = movingBlocks[0].lines[0];
+        const backlogItems = [
+          ...backlog,
+          { id: Math.random().toString(36).slice(2, 12), text: heading.text, done: false, notes: "", type: "section" },
+        ];
+        movingBlocks.slice(1).forEach((block) => {
+          const taskIndex = block.lines.findIndex((line) => line.type === "task");
+          if (taskIndex < 0) return;
+          const task = block.lines[taskIndex];
+          const notes = block.lines
+            .filter((_, index) => index !== taskIndex)
+            .map((line) => ({ ...line, indent: Math.max(0, (line.indent || 0) - (task.indent || 0)) }));
+          backlogItems.push({
+            id: Math.random().toString(36).slice(2, 12),
+            text: task.text,
+            done: Boolean(task.done),
+            notes: serializeLines(notes),
+            type: "task",
+          });
+        });
+        updateDay(a.date, serializeLines(blocksToLines(blocks.filter((_, i) => i < a.pos || i >= end))));
+        saveBacklog(backlogItems);
+        toast("Moved section to backlog");
+        return;
+      }
       const block = blocks[a.pos];
-      if (!block) return;
       const taskLine = block.lines.find((l) => l.type === "task");
       if (!taskLine) { toast("Only tasks can go to the backlog"); return; }
       const rest = block.lines
@@ -535,8 +592,27 @@ export default function Board() {
       if (o.date === a.date) {
         if (a.pos !== o.pos) {
           const blocks = parseBlocks(parseContent(contentOf(a.date)));
-          const moved = arrayMove(blocks, a.pos, o.pos);
-          updateDay(a.date, serializeLines(blocksToLines(moved)));
+          if (blocks[a.pos]?.lines[0]?.type === "heading") {
+            const end = blockGroupEnd(blocks, a.pos);
+            if (o.pos >= a.pos && o.pos < end) return;
+            const moving = blocks.slice(a.pos, end);
+            const remaining = blocks.filter((_, index) => index < a.pos || index >= end);
+            let targetStart = o.pos;
+            for (let index = o.pos; index >= 0; index--) {
+              if (blocks[index].lines[0]?.type === "heading") {
+                targetStart = index;
+                break;
+              }
+            }
+            const target = o.pos > a.pos
+              ? blockGroupEnd(blocks, targetStart) - moving.length
+              : targetStart;
+            remaining.splice(target, 0, ...moving);
+            updateDay(a.date, serializeLines(blocksToLines(remaining)));
+          } else {
+            const moved = arrayMove(blocks, a.pos, o.pos);
+            updateDay(a.date, serializeLines(blocksToLines(moved)));
+          }
         }
       } else {
         moveGroupAcrossDays(a.date, a.pos, o.date, o.pos);

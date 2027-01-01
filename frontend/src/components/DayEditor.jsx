@@ -103,6 +103,19 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
     commit(next);
   };
 
+  const addSubtaskAfter = (i) => {
+    const next = lines.slice();
+    const parent = next[i];
+    next.splice(i + 1, 0, {
+      type: "task",
+      text: "",
+      indent: Math.min(MAX_INDENT, (parent.indent || 0) + 1),
+      done: false,
+    });
+    focusTarget.current = { index: i + 1, pos: 0 };
+    commit(next);
+  };
+
   const removeLine = (i) => {
     const next = lines.slice();
     const prevText = i > 0 ? next[i - 1].text : "";
@@ -116,7 +129,8 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
     const end = groupEnd(lines, i);
     const task = lines[i];
     const notes = lines.slice(i + 1, end).map((l) => ({ ...l, indent: Math.max(0, (l.indent || 0) - (task.indent || 0)) }));
-    onMoveToBacklog(task.text, serializeLines(notes));
+    const sectionName = lines.slice(0, i).reverse().find((line) => line.type === "heading")?.text || "";
+    onMoveToBacklog(task.text, serializeLines(notes), sectionName);
     const next = lines.slice();
     next.splice(i, end - i);
     commit(next.length ? next : []);
@@ -311,6 +325,16 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
                         >
                           <Plus className="h-3.5 w-3.5" strokeWidth={1.5} /> task
                         </button>
+                        {line.type === "task" && (
+                          <button
+                            data-testid="add-subtask-btn"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => addSubtaskAfter(block.start + k)}
+                            className="inline-flex items-center gap-1 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} /> subtask
+                          </button>
+                        )}
                         <button
                           data-testid="add-bullet-btn"
                           onMouseDown={(e) => e.preventDefault()}
