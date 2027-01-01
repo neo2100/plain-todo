@@ -68,10 +68,14 @@ export default function Header({
         carry_completed: spaceTemplate === "shopping_list" && carryCompleted,
       });
       if (!created || created === false) return;
-      setCreatedSpace(created);
-      setCreateStep("share");
-      setWantsToShare(null);
       setSpaceName("");
+      if (["shopping_list", "project_management"].includes(spaceTemplate)) {
+        setCreatedSpace(created);
+        setCreateStep("share");
+        setWantsToShare(null);
+      } else {
+        setCreateSpaceOpen(false);
+      }
     } finally {
       setCreatingSpace(false);
     }
@@ -157,7 +161,7 @@ export default function Header({
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
           </Button>
-          {activeSpace?.role === "owner" && (
+          {["owner", "manager"].includes(activeSpace?.role) && (
             <Button
               data-testid="share-space-btn"
               onClick={() => setShareSpaceOpen(true)}
@@ -263,7 +267,7 @@ export default function Header({
             <DropdownMenuItem data-testid="mobile-create-space-btn" onSelect={() => setCreateDialogOpen(true)} className="md:hidden rounded-none cursor-pointer">
               <Plus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Create a Space
             </DropdownMenuItem>
-            {activeSpace?.role === "owner" && (
+            {["owner", "manager"].includes(activeSpace?.role) && (
               <DropdownMenuItem data-testid="mobile-share-space-btn" onSelect={() => setShareSpaceOpen(true)} className="md:hidden rounded-none cursor-pointer">
                 <MailPlus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Share this Space
               </DropdownMenuItem>
@@ -312,7 +316,7 @@ export default function Header({
             <DialogTitle>{createStep === "setup" ? "Create a Space" : "Share your Space?"}</DialogTitle>
             <DialogDescription>
               {createStep === "setup"
-                ? "Choose a starting point and configure how tasks carry over."
+                ? "Choose a starting point and configure how tasks carry over. All of these choices can be changed later in Settings."
                 : `Your Space “${createdSpace?.name}” is ready. Would you like to share it with others?`}
             </DialogDescription>
           </DialogHeader>
@@ -332,6 +336,7 @@ export default function Header({
                 {[
                   { value: "task_management", title: "Simple task management", description: "Carry unfinished tasks onto selected days." },
                   { value: "shopping_list", title: "Shopping list", description: "Choose whether completed items carry over too." },
+                  { value: "project_management", title: "Project management", description: "Track project tasks and choose carry-over days." },
                 ].map((option) => (
                   <button
                     key={option.value}
@@ -345,7 +350,7 @@ export default function Header({
                   </button>
                 ))}
               </fieldset>
-              {spaceTemplate === "task_management" ? (
+              {spaceTemplate !== "shopping_list" ? (
                 <div>
                   <Label className="text-sm font-medium">Carry over on</Label>
                   <p className="text-xs text-muted-foreground mt-1 mb-3">Select at least one day.</p>

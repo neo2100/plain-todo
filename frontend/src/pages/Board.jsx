@@ -60,6 +60,9 @@ export default function Board() {
   const [viewMode, setViewMode] = useState(() => localStorage.getItem("pt_view") || "rich");
   const [search, setSearch] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [spaceMembers, setSpaceMembers] = useState([]);
+  const [spaceInvitations, setSpaceInvitations] = useState([]);
+  const [spaceManagementLoading, setSpaceManagementLoading] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [backlogSheetOpen, setBacklogSheetOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState("saved"); // saved | saving | error
@@ -242,17 +245,125 @@ export default function Board() {
     }
   };
 
-  const shareSpace = async (email, spaceId = activeSpaceId) => {
+  const shareSpace = async (email, spaceId = activeSpaceId, role = "editor") => {
     try {
-      const { data } = await api.post(`/spaces/${spaceId}/share`, { email });
+      const { data } = await api.post(`/spaces/${spaceId}/share`, { email, role });
       if (data.status === "invited") {
         toast.success(`Invitation sent to ${data.email}`);
       } else {
         toast.success(`Space shared with ${data.email}`);
       }
+      if (spaceId === activeSpaceId) await refreshSpaceMembers(spaceId);
       return true;
     } catch (e) {
       toast.error(formatApiError(e.response?.data?.detail));
+      return false;
+    }
+  };
+
+  const refreshSpaces = async () => {
+    const { data } = await api.get("/spaces");
+    setSpaces(data.spaces || []);
+  };
+
+  const refreshSpaceMembers = useCallback(async (spaceId = activeSpaceId) => {
+    if (!spaceId) return;
+    setSpaceManagementLoading(true);
+    try {
+      const { data } = await api.get(`/spaces/${spaceId}/members`);
+      if (spaceIdRef.current === spaceId) {
+        setSpaceMembers(data.members || []);
+        setSpaceInvitations(data.invitations || []);
+      }
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || "Failed to load Space access.");
+    } finally {
+      setSpaceManagementLoading(false);
+    }
+  }, [activeSpaceId]);
+
+  useEffect(() => {
+    const activeSpace = spaces.find((space) => space.space_id === activeSpaceId);
+    if (settingsOpen && ["owner", "manager"].includes(activeSpace?.role)) {
+      refreshSpaceMembers(activeSpaceId);
+    } else {
+      setSpaceMembers([]);
+      setSpaceInvitations([]);
+    }
+  }, [settingsOpen, activeSpaceId, spaces, refreshSpaceMembers]);
+
+  const renameSpace = async (name) => {
+    try {
+      const { data } = await api.put(`/spaces/${activeSpaceId}`, { name });
+      setSpaces((previous) => previous.map((space) => (
+        space.space_id === activeSpaceId ? { ...space, name: data.name } : space
+      )));
+      toast.success("Space renamed.");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || "Failed to rename Space.");
+      return false;
+    }
+  };
+
+  const deleteSpace = async () => {
+    try {
+      await api.delete(`/spaces/${activeSpaceId}`);
+      toast.success("Space deleted.");
+      setSettingsOpen(false);
+      await initializeSpaces();
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || "Failed to delete Space.");
+      return false;
+    }
+  };
+
+  const updateMemberRole = async (memberId, role) => {
+    try {
+      await api.put(`/spaces/${activeSpaceId}/members/${memberId}`, { role });
+      await refreshSpaceMembers(activeSpaceId);
+      toast.success("Member permissions updated.");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || "Failed to update member permissions.");
+      return false;
+    }
+  };
+
+  const removeMember = async (memberId) => {
+    try {
+      await api.delete(`/spaces/${activeSpaceId}/members/${memberId}`);
+      await refreshSpaceMembers(activeSpaceId);
+      toast.success("Member removed from the Space.");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || "Failed to remove member.");
+      return false;
+    }
+  };
+
+  const cancelInvitation = async (email) => {
+    try {
+      await api.post(`/spaces/${activeSpaceId}/invitations/cancel`, { email });
+      await refreshSpaceMembers(activeSpaceId);
+      toast.success("Invitation cancelled.");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || "Failed to cancel invitation.");
+      return false;
+    }
+  };
+
+  const transferOwnership = async (memberId) => {
+    try {
+      await api.post(`/spaces/${activeSpaceId}/transfer-ownership`, { user_id: memberId });
+      await refreshSpaces();
+      await refreshSpaceMembers(activeSpaceId);
+      toast.success("Space ownership transferred.");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(e.response?.data?.detail) || "Failed to transfer ownership.");
       return false;
     }
   };
@@ -527,6 +638,19 @@ export default function Board() {
         onOpenChange={setSettingsOpen}
         settings={settings}
         onChange={saveSettings}
+        space={spaces.find((space) => space.space_id === activeSpaceId)}
+        currentUserId={user?.user_id}
+        members={spaceMembers}
+        invitations={spaceInvitations}
+        managementLoading={spaceManagementLoading}
+        onRefreshMembers={() => refreshSpaceMembers(activeSpaceId)}
+        onRenameSpace={renameSpace}
+        onDeleteSpace={deleteSpace}
+        onShareSpace={(email, role) => shareSpace(email, activeSpaceId, role)}
+        onChangeMemberRole={updateMemberRole}
+        onRemoveMember={removeMember}
+        onCancelInvitation={cancelInvitation}
+        onTransferOwnership={transferOwnership}
       />
       <HelpSheet open={helpOpen} onOpenChange={setHelpOpen} />
     </div>
