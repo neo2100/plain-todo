@@ -1145,10 +1145,14 @@ async def list_spaces(user: dict = Depends(get_current_user)):
     ).sort("created_at", 1).to_list(1000)
     roles = {membership["space_id"]: membership["role"] for membership in memberships}
     shared_memberships = await db.space_members.find(
-        {"space_id": {"$in": space_ids}}, {"_id": 0, "space_id": 1}
+        {"space_id": {"$in": space_ids}},
+        {"_id": 0, "space_id": 1, "user_id": 1},
     ).to_list(10000)
+    owners = {space["space_id"]: space["owner_id"] for space in spaces}
     shared_space_ids = {
-        membership["space_id"] for membership in shared_memberships
+        membership["space_id"]
+        for membership in shared_memberships
+        if membership["user_id"] != owners.get(membership["space_id"])
     }
     pending_invitations = await db.space_invitations.find(
         {"space_id": {"$in": space_ids}}, {"_id": 0, "space_id": 1}
