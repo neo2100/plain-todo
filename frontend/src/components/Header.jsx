@@ -183,9 +183,11 @@ export default function Header({
             <SelectTrigger data-testid="space-switcher" className="h-9 w-[92px] sm:w-40 rounded-none text-xs">
               <SelectValue placeholder="Choose Space">
                 <span className="flex items-center gap-1.5 truncate">
-                  {activeSpace?.shared && (
-                    <UsersRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Shared Space" />
-                  )}
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                    {activeSpace?.shared && (
+                      <UsersRound className="h-3.5 w-3.5 text-muted-foreground" aria-label="Shared Space" />
+                    )}
+                  </span>
                   <span className="truncate">{activeSpace?.name || "Choose Space"}</span>
                 </span>
               </SelectValue>
@@ -194,9 +196,11 @@ export default function Header({
               {spaces.map((space) => (
                 <SelectItem key={space.space_id} value={space.space_id}>
                   <span className="flex items-center gap-2">
-                    {space.shared && (
-                      <UsersRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Shared Space" />
-                    )}
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                      {space.shared && (
+                        <UsersRound className="h-4 w-4 text-muted-foreground" aria-label="Shared Space" />
+                      )}
+                    </span>
                     <span>{space.name}</span>
                   </span>
                 </SelectItem>
@@ -261,10 +265,6 @@ export default function Header({
           )}
         </div>
 
-        <Button data-testid="backlog-toggle-btn" onClick={onOpenBacklog} variant="ghost" size="icon" className="rounded-none lg:hidden">
-          <PanelRight className="h-4 w-4" strokeWidth={1.5} />
-        </Button>
-
         <Popover open={dayPickerOpen} onOpenChange={setDayPickerOpen}>
           <PopoverTrigger asChild>
             <Button data-testid="add-day-btn" variant="ghost" size="icon" className="hidden md:flex rounded-none" title="Add a past day">
@@ -306,7 +306,12 @@ export default function Header({
         >
           <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
         </Button>
+      </div>
 
+      <div className="ml-auto flex items-center gap-1 flex-shrink-0">
+        <Button data-testid="backlog-toggle-btn" onClick={onOpenBacklog} variant="ghost" size="icon" className="rounded-none lg:hidden">
+          <PanelRight className="h-4 w-4" strokeWidth={1.5} />
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button data-testid="user-menu-btn" className="h-9 w-9 flex items-center justify-center bg-foreground text-background font-mono text-sm">
