@@ -491,6 +491,21 @@ export default function Board() {
     toast("Moved to backlog");
   };
 
+  const addBacklogSection = (sectionName, sectionLines) => {
+    let next = ensureBacklogSection(backlog, sectionName);
+    parseBlocks(sectionLines).forEach((block) => {
+      const taskIndex = block.lines.findIndex((line) => line.type === "task");
+      if (taskIndex < 0) return;
+      const task = block.lines[taskIndex];
+      const notes = block.lines
+        .filter((_, index) => index !== taskIndex)
+        .map((line) => ({ ...line, indent: Math.max(0, (line.indent || 0) - (task.indent || 0)) }));
+      next = appendBacklogTask(next, task.text, serializeLines(notes), sectionName, Boolean(task.done));
+    });
+    saveBacklog(next);
+    toast("Moved section to backlog");
+  };
+
   const moveBacklogToToday = (item, sectionName = "") => {
     const group = [];
     if (item.type === "section") {
@@ -757,6 +772,7 @@ export default function Board() {
                         viewMode={viewMode}
                         onChange={(c) => updateDay(day.date, c)}
                         onMoveToBacklog={addBacklog}
+                        onMoveSectionToBacklog={addBacklogSection}
                       />
                       {idx < visibleDays.length - 1 && <div className="h-px bg-border mt-14" />}
                     </section>

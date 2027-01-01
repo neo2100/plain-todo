@@ -31,7 +31,7 @@ function SortableBlock({ id, data, isHeading, children }) {
   );
 }
 
-export default function DayEditor({ date, content, viewMode, onChange, onMoveToBacklog }) {
+export default function DayEditor({ date, content, viewMode, onChange, onMoveToBacklog, onMoveSectionToBacklog }) {
   const [lines, setLines] = useState(() => parseContent(content));
   const [activeLineIndex, setActiveLineIndex] = useState(null);
   const inputsRef = useRef([]);
@@ -148,6 +148,25 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
     commit(next.length ? next : []);
   };
 
+  const sectionEnd = (i) => {
+    let end = i + 1;
+    while (end < lines.length && lines[end].type !== "heading") end++;
+    return end;
+  };
+
+  const removeSection = (i) => {
+    const next = lines.slice();
+    next.splice(i, sectionEnd(i) - i);
+    commit(next.length ? next : []);
+    setActiveLineIndex(null);
+  };
+
+  const moveSectionToBacklog = (i) => {
+    const end = sectionEnd(i);
+    onMoveSectionToBacklog(lines[i].text, lines.slice(i + 1, end));
+    removeSection(i);
+  };
+
   const onKeyDown = (e, i) => {
     const el = e.target;
     if (e.key === "Enter") {
@@ -233,6 +252,30 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
             placeholder="Section title…"
             className="editor-input font-cabinet font-bold text-base tracking-tight uppercase text-foreground/80"
           />
+          <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+            {onMoveSectionToBacklog && (
+              <button
+                data-testid="move-section-to-backlog-btn"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => moveSectionToBacklog(i)}
+                className="inline-flex h-6 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+                title="Move section to backlog"
+                aria-label="Move section to backlog"
+              >
+                <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
+            )}
+            <button
+              data-testid="delete-section-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => removeSection(i)}
+              className="inline-flex h-6 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+              title="Delete section and its tasks"
+              aria-label="Delete section and its tasks"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
       );
     }
