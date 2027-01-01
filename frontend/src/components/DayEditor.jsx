@@ -257,7 +257,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
             </a>
           )}
           {line.type === "task" && onMoveToBacklog && (
-            <button data-testid="move-to-backlog-btn" onClick={() => moveGroupToBacklog(i)} className="inline-flex h-10 w-10 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground" title="Move to backlog" aria-label="Move to backlog">
+            <button data-testid="move-to-backlog-btn" onClick={() => moveGroupToBacklog(i)} className="inline-flex h-6 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground" title="Move to backlog" aria-label="Move to backlog">
               <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           )}
@@ -267,7 +267,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
               onClick={() => {
                 removeLine(i);
               }}
-              className="relative ml-1 inline-flex h-10 w-10 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-opacity before:absolute before:left-0 before:top-2 before:bottom-2 before:w-px before:bg-border sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto"
+              className="relative ml-1 inline-flex h-6 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-opacity before:absolute before:left-0 before:top-1 before:bottom-1 before:w-px before:bg-border sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto"
               title="Delete task"
               aria-label="Delete task"
             >
