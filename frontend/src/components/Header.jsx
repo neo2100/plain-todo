@@ -128,7 +128,7 @@ export default function Header({
   };
 
   return (
-    <header className="sticky top-0 z-50 h-16 bg-background border-b border-border flex items-center px-2 sm:px-6 gap-2 sm:gap-3">
+    <header className="sticky top-0 z-50 box-content h-16 pt-[env(safe-area-inset-top)] bg-background border-b border-border flex items-center px-2 sm:px-6 gap-2 sm:gap-3">
       <div className="flex items-center gap-2 flex-shrink-0">
         <CheckSquare className="h-5 w-5" strokeWidth={1.5} />
         <span className="font-cabinet font-extrabold text-lg tracking-tight hidden sm:inline">Plain Todo</span>
@@ -179,10 +179,10 @@ export default function Header({
 
       <div className="flex items-center gap-1 flex-shrink-0">
         <Select value={activeSpaceId || ""} onValueChange={onSwitchSpace}>
-          <SelectTrigger data-testid="space-switcher" className="h-9 w-[92px] sm:w-40 rounded-none text-xs">
+          <SelectTrigger data-testid="space-switcher" className="h-9 w-[138px] sm:w-60 rounded-none text-xs">
             <SelectValue placeholder="Choose Space">
-              <span className="flex items-center gap-1.5 truncate">
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+              <span className={`flex items-center ${activeSpace?.shared ? "gap-1.5" : "gap-0"} truncate`}>
+                <span className={`flex h-4 shrink-0 items-center justify-center ${activeSpace?.shared ? "w-4" : "w-0"}`}>
                   {activeSpace?.shared && (
                     <UsersRound className="h-3.5 w-3.5 text-muted-foreground" aria-label="Shared Space" />
                   )}
@@ -191,11 +191,11 @@ export default function Header({
               </span>
             </SelectValue>
           </SelectTrigger>
-          <SelectContent align="end">
+          <SelectContent align="end" className="w-[138px] sm:w-60">
             {spaces.map((space) => (
               <SelectItem key={space.space_id} value={space.space_id}>
-                <span className="flex items-center gap-2">
-                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                <span className={`flex items-center ${space.shared ? "gap-2" : "gap-0"}`}>
+                  <span className={`flex h-4 shrink-0 items-center justify-center ${space.shared ? "w-4" : "w-0"}`}>
                     {space.shared && (
                       <UsersRound className="h-4 w-4 text-muted-foreground" aria-label="Shared Space" />
                     )}
