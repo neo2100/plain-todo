@@ -63,7 +63,7 @@ export default function Login() {
   return (
     <div className="min-h-screen grid lg:grid-cols-2 bg-background relative z-10">
       {/* Left: hero */}
-      <div className="hidden lg:flex flex-col justify-between p-12 border-r border-border bg-card relative overflow-hidden">
+      <div className="hidden lg:flex flex-col justify-between p-12 border-s border-border bg-card relative overflow-hidden">
         <div className="flex items-center gap-2">
           <CheckSquare className="h-5 w-5" strokeWidth={1.5} />
           <span className="font-cabinet font-extrabold text-lg tracking-tight">Plain Todo</span>

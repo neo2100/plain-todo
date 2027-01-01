@@ -27,6 +27,7 @@ export default function SettingsDialog({
   open, onOpenChange, settings, onChange, space, currentUserId, members = [], invitations = [],
   managementLoading, onRefreshMembers, onRenameSpace, onDeleteSpace, onShareSpace,
   onChangeMemberRole, onRemoveMember, onCancelInvitation, onTransferOwnership,
+  direction, onChangeDirection,
 }) {
   const [activeTab, setActiveTab] = useState("carry");
   const [spaceName, setSpaceName] = useState(space?.name || "");
@@ -115,9 +116,10 @@ export default function SettingsDialog({
           </DialogHeader>
 
           <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-2">
-            <TabsList className="w-full grid grid-cols-2 rounded-none">
+            <TabsList className="w-full grid grid-cols-3 rounded-none">
               <TabsTrigger value="carry" className="rounded-none">Carry-over</TabsTrigger>
-              <TabsTrigger value="space" className="rounded-none">Space management</TabsTrigger>
+              <TabsTrigger value="layout" className="rounded-none">Layout</TabsTrigger>
+              <TabsTrigger value="space" className="rounded-none">Space</TabsTrigger>
             </TabsList>
 
             <TabsContent value="carry" className="space-y-7 pt-3">
@@ -153,13 +155,13 @@ export default function SettingsDialog({
                       key={opt.v}
                       data-testid={`interval-${opt.v}`}
                       onClick={() => set({ interval_mode: opt.v })}
-                      className={`w-full text-left border p-3.5 transition-colors ${settings.interval_mode === opt.v ? "border-foreground bg-accent" : "border-border hover:bg-accent/50"}`}
+                      className={`w-full text-start border p-3.5 transition-colors ${settings.interval_mode === opt.v ? "border-foreground bg-accent" : "border-border hover:bg-accent/50"}`}
                     >
                       <div className="flex items-center gap-2">
                         <span className={`h-3 w-3 rounded-full border ${settings.interval_mode === opt.v ? "bg-foreground border-foreground" : "border-muted-foreground"}`} />
                         <span className="font-mono text-sm">{opt.t}</span>
                         {opt.v === "custom" && settings.interval_mode === "custom" && (
-                          <div className="ml-auto flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                          <div className="ms-auto flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                             <Input
                               data-testid="interval-days-input"
                               type="number"
@@ -172,7 +174,7 @@ export default function SettingsDialog({
                           </div>
                         )}
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1 pl-5">{opt.d}</p>
+                      <p className="text-xs text-muted-foreground mt-1 ps-5">{opt.d}</p>
                     </button>
                   ))}
                 </div>
@@ -194,6 +196,36 @@ export default function SettingsDialog({
                     );
                   })}
                 </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="layout" className="space-y-4 pt-3">
+              <div>
+                <Label className="text-sm font-medium">Reading direction</Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Changes the layout direction across the app. It does not translate the interface.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { value: "ltr", label: "Left to right (LTR)" },
+                  { value: "rtl", label: "Right to left (RTL)" },
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    data-testid={`direction-${option.value}`}
+                    aria-pressed={direction === option.value}
+                    onClick={() => onChangeDirection(option.value)}
+                    className={`border p-3 text-start text-sm transition-colors ${
+                      direction === option.value
+                        ? "border-foreground bg-accent"
+                        : "border-border hover:bg-accent/50"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
               </div>
             </TabsContent>
 

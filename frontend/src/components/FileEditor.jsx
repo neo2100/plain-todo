@@ -93,7 +93,7 @@ export default function FileEditor({ days, onSave }) {
   return (
     <div data-testid="file-editor">
       <div className="flex items-center gap-2 mb-4 flex-wrap">
-        <span className="text-xs font-mono uppercase tracking-widest text-muted-foreground mr-1">Selection →</span>
+        <span className="text-xs font-mono uppercase tracking-widest text-muted-foreground me-1">Selection →</span>
         <button data-testid="convert-task-btn" onClick={() => convert("task")} className={btn}><CheckSquare className="h-3.5 w-3.5" strokeWidth={1.5} /> Task</button>
         <button data-testid="convert-note-btn" onClick={() => convert("note")} className={btn}><Minus className="h-3.5 w-3.5" strokeWidth={1.5} /> Note</button>
         <button data-testid="convert-section-btn" onClick={() => convert("section")} className={btn}><Hash className="h-3.5 w-3.5" strokeWidth={1.5} /> Section</button>

@@ -76,7 +76,7 @@ function DayHeader({ date }) {
   );
 }
 
-export default function Board() {
+export default function Board({ direction, onDirectionChange }) {
   const { user, logout } = useAuth();
   const [loading, setLoading] = useState(true);
   const [spaces, setSpaces] = useState([]);
@@ -886,13 +886,13 @@ export default function Board() {
             </div>
           </main>
 
-          <aside className="hidden lg:block lg:col-span-4 xl:col-span-3 border-l border-border bg-card/40 overflow-y-auto thin-scroll px-8 py-14">
+          <aside className="hidden lg:block lg:col-span-4 xl:col-span-3 border-s border-border bg-card/40 overflow-y-auto thin-scroll px-8 py-14">
             <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} onMoveToDate={moveBacklogToDate} today={today} panelId="desktop" />
           </aside>
         </div>
 
         <Sheet open={backlogSheetOpen} onOpenChange={setBacklogSheetOpen}>
-          <SheetContent side="right" className="w-[88vw] sm:w-96 rounded-none px-6 py-10 bg-card">
+          <SheetContent side={direction === "rtl" ? "left" : "right"} className="w-[88vw] sm:w-96 rounded-none px-6 py-10 bg-card">
             <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} onMoveToDate={moveBacklogToDate} today={today} panelId="mobile" />
           </SheetContent>
         </Sheet>
@@ -903,6 +903,8 @@ export default function Board() {
         onOpenChange={setSettingsOpen}
         settings={settings}
         onChange={saveSettings}
+        direction={direction}
+        onChangeDirection={onDirectionChange}
         space={spaces.find((space) => space.space_id === activeSpaceId)}
         currentUserId={user?.user_id}
         members={spaceMembers}

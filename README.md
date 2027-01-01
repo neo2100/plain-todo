@@ -44,6 +44,8 @@ Repo: https://github.com/neo2100/plain-todo/
   Personal Space.
 - **Autosave** with an honest status indicator (Saving… / Saved / Retry) — never a false alarm.
 - **Light/dark** theme (follows the system by default) and installable PWA (offline shell).
+- **Left-to-right / right-to-left layout** — choose the reading direction in Settings; the
+  preference is saved in this browser and does not translate interface text.
 
 See [`docs/SHORTCUTS.md`](docs/SHORTCUTS.md) for the keyboard/typing guide (also in‑app via the
 `?` button).
