@@ -178,59 +178,59 @@ export default function Header({
       )}
 
       <div className="flex items-center gap-1 flex-shrink-0">
-        <div className="flex items-center gap-1">
-          <Select value={activeSpaceId || ""} onValueChange={onSwitchSpace}>
-            <SelectTrigger data-testid="space-switcher" className="h-9 w-[92px] sm:w-40 rounded-none text-xs">
-              <SelectValue placeholder="Choose Space">
-                <span className="flex items-center gap-1.5 truncate">
+        <Select value={activeSpaceId || ""} onValueChange={onSwitchSpace}>
+          <SelectTrigger data-testid="space-switcher" className="h-9 w-[92px] sm:w-40 rounded-none text-xs">
+            <SelectValue placeholder="Choose Space">
+              <span className="flex items-center gap-1.5 truncate">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                  {activeSpace?.shared && (
+                    <UsersRound className="h-3.5 w-3.5 text-muted-foreground" aria-label="Shared Space" />
+                  )}
+                </span>
+                <span className="truncate">{activeSpace?.name || "Choose Space"}</span>
+              </span>
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent align="end">
+            {spaces.map((space) => (
+              <SelectItem key={space.space_id} value={space.space_id}>
+                <span className="flex items-center gap-2">
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                    {activeSpace?.shared && (
-                      <UsersRound className="h-3.5 w-3.5 text-muted-foreground" aria-label="Shared Space" />
+                    {space.shared && (
+                      <UsersRound className="h-4 w-4 text-muted-foreground" aria-label="Shared Space" />
                     )}
                   </span>
-                  <span className="truncate">{activeSpace?.name || "Choose Space"}</span>
+                  <span>{space.name}</span>
                 </span>
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent align="end">
-              {spaces.map((space) => (
-                <SelectItem key={space.space_id} value={space.space_id}>
-                  <span className="flex items-center gap-2">
-                    <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                      {space.shared && (
-                        <UsersRound className="h-4 w-4 text-muted-foreground" aria-label="Shared Space" />
-                      )}
-                    </span>
-                    <span>{space.name}</span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          data-testid="create-space-btn"
+          onClick={() => setCreateDialogOpen(true)}
+          variant="ghost"
+          size="icon"
+          className="hidden md:flex rounded-none"
+          title="Create a Space"
+        >
+          <Plus className="h-4 w-4" strokeWidth={1.5} />
+        </Button>
+        {["owner", "manager"].includes(activeSpace?.role) && (
           <Button
-            data-testid="create-space-btn"
-            onClick={() => setCreateDialogOpen(true)}
+            data-testid="share-space-btn"
+            onClick={() => setShareSpaceOpen(true)}
             variant="ghost"
             size="icon"
             className="hidden md:flex rounded-none"
-            title="Create a Space"
+            title="Share this Space"
           >
-            <Plus className="h-4 w-4" strokeWidth={1.5} />
+            <MailPlus className="h-4 w-4" strokeWidth={1.5} />
           </Button>
-          {["owner", "manager"].includes(activeSpace?.role) && (
-            <Button
-              data-testid="share-space-btn"
-              onClick={() => setShareSpaceOpen(true)}
-              variant="ghost"
-              size="icon"
-              className="hidden md:flex rounded-none"
-              title="Share this Space"
-            >
-              <MailPlus className="h-4 w-4" strokeWidth={1.5} />
-            </Button>
-          )}
-        </div>
+        )}
+      </div>
 
+      <div className="ml-auto flex items-center gap-1 flex-shrink-0">
         {/* View toggle */}
         <div className="hidden md:flex items-center border border-border">
           <button
@@ -306,9 +306,6 @@ export default function Header({
         >
           <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
         </Button>
-      </div>
-
-      <div className="ml-auto flex items-center gap-1 flex-shrink-0">
         <Button data-testid="backlog-toggle-btn" onClick={onOpenBacklog} variant="ghost" size="icon" className="rounded-none lg:hidden">
           <PanelRight className="h-4 w-4" strokeWidth={1.5} />
         </Button>
