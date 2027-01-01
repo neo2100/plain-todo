@@ -97,22 +97,34 @@ export default function DayEditor({ date, content, viewMode, onChange, onMoveToB
   const addLineAfter = (i, type) => {
     const next = lines.slice();
     const base = i >= 0 ? next[i] : { indent: 0 };
-    const indent = type === "heading" ? 0 : base.indent || 0;
-    next.splice(i + 1, 0, { type, text: "", indent, done: false });
-    focusTarget.current = { index: i + 1, pos: 0 };
+    const indent = type === "heading" || type === "task" ? 0 : base.indent || 0;
+    let taskInsertAt = i;
+    if (type === "task" && base.type === "task") {
+      for (let index = i; index >= 0; index--) {
+        if (next[index].type === "heading") break;
+        if (next[index].type === "task" && (next[index].indent || 0) === 0) {
+          taskInsertAt = index;
+          break;
+        }
+      }
+    }
+    const insertAt = type === "task" && base.type === "task" ? groupEnd(next, taskInsertAt) : i + 1;
+    next.splice(insertAt, 0, { type, text: "", indent, done: false });
+    focusTarget.current = { index: insertAt, pos: 0 };
     commit(next);
   };
 
   const addSubtaskAfter = (i) => {
     const next = lines.slice();
     const parent = next[i];
-    next.splice(i + 1, 0, {
+    const insertAt = groupEnd(next, i);
+    next.splice(insertAt, 0, {
       type: "task",
       text: "",
-      indent: Math.min(MAX_INDENT, (parent.indent || 0) + 1),
+      indent: Math.min(MAX_INDENT, (parent.indent || 0) + (parent.indent ? 0 : 1)),
       done: false,
     });
-    focusTarget.current = { index: i + 1, pos: 0 };
+    focusTarget.current = { index: insertAt, pos: 0 };
     commit(next);
   };
 

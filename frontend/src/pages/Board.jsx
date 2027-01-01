@@ -32,6 +32,34 @@ const DEFAULT_SETTINGS = {
 };
 
 const AUTOSAVE_DEBOUNCE_MS = 1200;
+const newBacklogId = () => Math.random().toString(36).slice(2, 12);
+
+function appendBacklogTask(items, text, notes = "", sectionName = "", done = false) {
+  const task = { id: newBacklogId(), text, done, notes, type: "task" };
+  if (!sectionName) return [...items, task];
+
+  const normalizedName = sectionName.trim().toLocaleLowerCase();
+  const sectionIndex = items.findIndex(
+    (item) => item.type === "section" && item.text.trim().toLocaleLowerCase() === normalizedName,
+  );
+  if (sectionIndex < 0) {
+    return [...items, { id: newBacklogId(), text: sectionName, done: false, notes: "", type: "section" }, task];
+  }
+
+  let sectionEnd = sectionIndex + 1;
+  while (sectionEnd < items.length && items[sectionEnd].type !== "section") sectionEnd++;
+  return [...items.slice(0, sectionEnd), task, ...items.slice(sectionEnd)];
+}
+
+function ensureBacklogSection(items, sectionName) {
+  const normalizedName = sectionName.trim().toLocaleLowerCase();
+  const exists = items.some(
+    (item) => item.type === "section" && item.text.trim().toLocaleLowerCase() === normalizedName,
+  );
+  return exists
+    ? items
+    : [...items, { id: newBacklogId(), text: sectionName, done: false, notes: "", type: "section" }];
+}
 
 function DayHeader({ date }) {
   const d = parseISO(date);
@@ -459,13 +487,7 @@ export default function Board() {
   };
 
   const addBacklog = (text, notes = "", sectionName = "") => {
-    const next = backlog.slice();
-    const currentSection = [...next].reverse().find((item) => item.type === "section")?.text || "";
-    if (sectionName && currentSection !== sectionName) {
-      next.push({ id: Math.random().toString(36).slice(2, 12), text: sectionName, done: false, notes: "", type: "section" });
-    }
-    next.push({ id: Math.random().toString(36).slice(2, 12), text, done: false, notes, type: "task" });
-    saveBacklog(next);
+    saveBacklog(appendBacklogTask(backlog, text, notes, sectionName));
     toast("Moved to backlog");
   };
 
@@ -519,6 +541,33 @@ export default function Board() {
     return end;
   };
 
+  const backlogGroupEnd = (items, pos) => {
+    if (items[pos]?.type !== "section") return pos + 1;
+    let end = pos + 1;
+    while (end < items.length && items[end].type !== "section") end++;
+    return end;
+  };
+
+  const reorderBacklog = (fromPos, toPos) => {
+    if (fromPos === toPos || !backlog[fromPos] || !backlog[toPos]) return;
+    if (backlog[fromPos].type !== "section") {
+      saveBacklog(arrayMove(backlog, fromPos, toPos));
+      return;
+    }
+
+    const sourceEnd = backlogGroupEnd(backlog, fromPos);
+    if (toPos >= fromPos && toPos < sourceEnd) return;
+    const moving = backlog.slice(fromPos, sourceEnd);
+    let targetStart = toPos;
+    while (targetStart > 0 && backlog[targetStart].type !== "section") targetStart--;
+    const insertionIndex = toPos > fromPos
+      ? backlogGroupEnd(backlog, targetStart) - moving.length
+      : targetStart;
+    const remaining = backlog.filter((_, index) => index < fromPos || index >= sourceEnd);
+    remaining.splice(insertionIndex, 0, ...moving);
+    saveBacklog(remaining);
+  };
+
   const moveGroupAcrossDays = (fromDate, fromPos, toDate, toPos) => {
     const srcBlocks = parseBlocks(parseContent(contentOf(fromDate)));
     if (!srcBlocks[fromPos]) return;
@@ -539,10 +588,16 @@ export default function Board() {
     const { active, over } = event;
     if (!over) return;
     const a = active.data.current;
-    if (!a || a.type !== "block") return;
+    if (!a) return;
+    if (a.type === "backlogItem") {
+      const target = over.data.current;
+      if (target?.type === "backlogItem") reorderBacklog(a.index, target.index);
+      return;
+    }
+    if (a.type !== "block") return;
 
     // Dropped onto the backlog zone -> move the whole task group.
-    if (over.id === "backlog") {
+    if (String(over.id).startsWith("backlog:drop:") || over.data.current?.type === "backlogItem") {
       const blocks = parseBlocks(parseContent(contentOf(a.date)));
       if (!blocks[a.pos]) return;
       const end = blockGroupEnd(blocks, a.pos);
@@ -550,10 +605,7 @@ export default function Board() {
       const isSection = movingBlocks[0].lines[0]?.type === "heading";
       if (isSection) {
         const heading = movingBlocks[0].lines[0];
-        const backlogItems = [
-          ...backlog,
-          { id: Math.random().toString(36).slice(2, 12), text: heading.text, done: false, notes: "", type: "section" },
-        ];
+        let backlogItems = ensureBacklogSection(backlog, heading.text);
         movingBlocks.slice(1).forEach((block) => {
           const taskIndex = block.lines.findIndex((line) => line.type === "task");
           if (taskIndex < 0) return;
@@ -561,13 +613,7 @@ export default function Board() {
           const notes = block.lines
             .filter((_, index) => index !== taskIndex)
             .map((line) => ({ ...line, indent: Math.max(0, (line.indent || 0) - (task.indent || 0)) }));
-          backlogItems.push({
-            id: Math.random().toString(36).slice(2, 12),
-            text: task.text,
-            done: Boolean(task.done),
-            notes: serializeLines(notes),
-            type: "task",
-          });
+          backlogItems = appendBacklogTask(backlogItems, task.text, serializeLines(notes), heading.text, Boolean(task.done));
         });
         updateDay(a.date, serializeLines(blocksToLines(blocks.filter((_, i) => i < a.pos || i >= end))));
         saveBacklog(backlogItems);
@@ -714,13 +760,13 @@ export default function Board() {
           </main>
 
           <aside className="hidden lg:block lg:col-span-4 xl:col-span-3 border-l border-border bg-card/40 overflow-y-auto thin-scroll px-8 py-14">
-            <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} />
+            <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} panelId="desktop" />
           </aside>
         </div>
 
         <Sheet open={backlogSheetOpen} onOpenChange={setBacklogSheetOpen}>
           <SheetContent side="right" className="w-[88vw] sm:w-96 rounded-none px-6 py-10 bg-card">
-            <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} />
+            <BacklogPanel items={backlog} onChange={saveBacklog} onMoveToToday={moveBacklogToToday} panelId="mobile" />
           </SheetContent>
         </Sheet>
       </DndContext>
