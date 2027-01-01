@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
@@ -23,7 +23,7 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
-function AppRoutes() {
+function AppRoutes({ direction, onDirectionChange }) {
   const location = useLocation();
   // Process Google OAuth callback synchronously during render (before /me check).
   if (location.hash?.includes("session_id=")) {
@@ -36,7 +36,7 @@ function AppRoutes() {
         path="/"
         element={
           <ProtectedRoute>
-            <Board />
+            <Board direction={direction} onDirectionChange={onDirectionChange} />
           </ProtectedRoute>
         }
       />
@@ -46,12 +46,21 @@ function AppRoutes() {
 }
 
 function App() {
+  const [direction, setDirection] = useState(() => (
+    localStorage.getItem("pt_direction") === "rtl" ? "rtl" : "ltr"
+  ));
+
+  useEffect(() => {
+    document.documentElement.dir = direction;
+    localStorage.setItem("pt_direction", direction);
+  }, [direction]);
+
   return (
-    <div className="App grain">
+    <div className="App grain" dir={direction}>
       <BrowserRouter>
         <AuthProvider>
-          <AppRoutes />
-          <Toaster position="bottom-right" />
+          <AppRoutes direction={direction} onDirectionChange={setDirection} />
+          <Toaster position={direction === "rtl" ? "bottom-left" : "bottom-right"} />
         </AuthProvider>
       </BrowserRouter>
     </div>

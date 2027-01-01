@@ -137,7 +137,7 @@ export default function Header({
 
       {searchOpen ? (
         <div className="flex-1 min-w-0 max-w-md mx-auto relative flex items-center">
-          <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
+          <Search className="h-4 w-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
           <input
             ref={searchInputRef}
             data-testid="search-input"
@@ -150,7 +150,7 @@ export default function Header({
               }
             }}
             placeholder="Search all days…"
-            className="w-full h-9 pl-9 pr-9 bg-secondary border border-transparent focus:border-border focus:outline-none text-sm font-mono rounded-none transition-colors"
+            className="w-full h-9 ps-9 pe-9 bg-secondary border border-transparent focus:border-border focus:outline-none text-sm font-mono rounded-none transition-colors"
           />
           <button
             type="button"
@@ -159,7 +159,7 @@ export default function Header({
               setSearch("");
               setSearchOpen(false);
             }}
-            className="absolute right-2 inline-flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-foreground"
+            className="absolute end-2 inline-flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-foreground"
             aria-label="Close search"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
@@ -236,7 +236,7 @@ export default function Header({
         )}
       </div>
 
-      <div className="ml-auto flex items-center gap-1 flex-shrink-0">
+      <div className="ms-auto flex items-center gap-1 flex-shrink-0">
         {/* View toggle */}
         <div className="hidden md:flex items-center border border-border">
           <button
@@ -346,46 +346,46 @@ export default function Header({
             <DropdownMenuLabel className="font-mono text-xs truncate">{user?.email}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem data-testid="mobile-create-space-btn" onSelect={() => setCreateDialogOpen(true)} className="md:hidden rounded-none cursor-pointer">
-              <Plus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Create a Space
+              <Plus className="h-4 w-4 me-2" strokeWidth={1.5} /> Create a Space
             </DropdownMenuItem>
             {["owner", "manager"].includes(activeSpace?.role) && (
               <DropdownMenuItem data-testid="mobile-share-space-btn" onSelect={() => setShareSpaceOpen(true)} className="md:hidden rounded-none cursor-pointer">
-                <MailPlus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Share this Space
+                <MailPlus className="h-4 w-4 me-2" strokeWidth={1.5} /> Share this Space
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator className="md:hidden" />
             <DropdownMenuItem data-testid="mobile-view-rich-btn" onSelect={() => setViewMode("rich")} className="md:hidden rounded-none cursor-pointer">
-              <ListChecks className="h-4 w-4 mr-2" strokeWidth={1.5} /> Rich view
-              {viewMode === "rich" && <Check className="ml-auto h-4 w-4" strokeWidth={1.5} />}
+              <ListChecks className="h-4 w-4 me-2" strokeWidth={1.5} /> Rich view
+              {viewMode === "rich" && <Check className="ms-auto h-4 w-4" strokeWidth={1.5} />}
             </DropdownMenuItem>
             <DropdownMenuItem data-testid="mobile-view-file-btn" onSelect={() => setViewMode("file")} className="md:hidden rounded-none cursor-pointer">
-              <FileText className="h-4 w-4 mr-2" strokeWidth={1.5} /> Single-file view
-              {viewMode === "file" && <Check className="ml-auto h-4 w-4" strokeWidth={1.5} />}
+              <FileText className="h-4 w-4 me-2" strokeWidth={1.5} /> Single-file view
+              {viewMode === "file" && <Check className="ms-auto h-4 w-4" strokeWidth={1.5} />}
             </DropdownMenuItem>
             <DropdownMenuItem data-testid="mobile-add-day-btn" onSelect={() => setMobileDayPickerOpen(true)} className="md:hidden rounded-none cursor-pointer">
-              <CalendarPlus className="h-4 w-4 mr-2" strokeWidth={1.5} /> Add a day
+              <CalendarPlus className="h-4 w-4 me-2" strokeWidth={1.5} /> Add a day
             </DropdownMenuItem>
             <DropdownMenuItem data-testid="mobile-theme-toggle" onSelect={() => setTheme(isDark ? "light" : "dark")} className="md:hidden rounded-none cursor-pointer">
-              {isDark ? <Sun className="h-4 w-4 mr-2" strokeWidth={1.5} /> : <Moon className="h-4 w-4 mr-2" strokeWidth={1.5} />}
+              {isDark ? <Sun className="h-4 w-4 me-2" strokeWidth={1.5} /> : <Moon className="h-4 w-4 me-2" strokeWidth={1.5} />}
               Switch to {isDark ? "light" : "dark"} mode
             </DropdownMenuItem>
             <DropdownMenuItem data-testid="mobile-help-btn" onSelect={onOpenHelp} className="md:hidden rounded-none cursor-pointer">
-              <HelpCircle className="h-4 w-4 mr-2" strokeWidth={1.5} /> Quick guide & shortcuts
+              <HelpCircle className="h-4 w-4 me-2" strokeWidth={1.5} /> Quick guide & shortcuts
             </DropdownMenuItem>
             <DropdownMenuItem data-testid="mobile-reload-btn" onSelect={() => window.location.reload()} className="md:hidden rounded-none cursor-pointer">
-              <RefreshCw className="h-4 w-4 mr-2" strokeWidth={1.5} /> Reload app
+              <RefreshCw className="h-4 w-4 me-2" strokeWidth={1.5} /> Reload app
             </DropdownMenuItem>
             <DropdownMenuSeparator className="md:hidden" />
             <DropdownMenuItem data-testid="settings-btn" onClick={onOpenSettings} className="rounded-none cursor-pointer">
-              <Settings className="h-4 w-4 mr-2" strokeWidth={1.5} /> Settings
+              <Settings className="h-4 w-4 me-2" strokeWidth={1.5} /> Settings
             </DropdownMenuItem>
             <DropdownMenuItem asChild className="rounded-none cursor-pointer">
               <a href="https://github.com/neo2100/plain-todo/" target="_blank" rel="noreferrer" data-testid="menu-github-link">
-                <Github className="h-4 w-4 mr-2" strokeWidth={1.5} /> GitHub repo
+                <Github className="h-4 w-4 me-2" strokeWidth={1.5} /> GitHub repo
               </a>
             </DropdownMenuItem>
             <DropdownMenuItem data-testid="logout-btn" onClick={onLogout} className="rounded-none cursor-pointer">
-              <LogOut className="h-4 w-4 mr-2" strokeWidth={1.5} /> Sign out
+              <LogOut className="h-4 w-4 me-2" strokeWidth={1.5} /> Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -424,7 +424,7 @@ export default function Header({
                     type="button"
                     data-testid={`space-template-${option.value}`}
                     onClick={() => setSpaceTemplate(option.value)}
-                    className={`w-full border p-3 text-left ${spaceTemplate === option.value ? "border-foreground bg-accent" : "border-border hover:bg-accent/50"}`}
+                    className={`w-full border p-3 text-start ${spaceTemplate === option.value ? "border-foreground bg-accent" : "border-border hover:bg-accent/50"}`}
                   >
                     <span className="block text-sm font-medium">{option.title}</span>
                     <span className="block mt-1 text-xs text-muted-foreground">{option.description}</span>

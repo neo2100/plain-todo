@@ -24,7 +24,7 @@ function SortableBlock({ id, data, isHeading, children }) {
         {...attributes}
         {...listeners}
         data-testid="drag-handle"
-        className={`${isHeading ? "mt-6" : "mt-1"} ml-0 sm:-ml-6 mr-1 flex h-5 w-5 items-center justify-center text-muted-foreground/40 hover:text-foreground cursor-grab active:cursor-grabbing opacity-100 sm:opacity-0 sm:group-hover/day:opacity-100 transition-opacity touch-none`}
+        className={`${isHeading ? "mt-6" : "mt-1"} ms-0 sm:-ms-6 me-1 flex h-5 w-5 items-center justify-center text-muted-foreground/40 hover:text-foreground cursor-grab active:cursor-grabbing opacity-100 sm:opacity-0 sm:group-hover/day:opacity-100 transition-opacity touch-none`}
         title="Drag to reorder"
         aria-label="Drag to reorder"
       >
@@ -367,7 +367,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onDeleteD
     return (
       <div
         className="group flex items-start gap-2.5"
-        style={{ paddingLeft: `${(line.indent || 0) * 22}px` }}
+        style={{ paddingInlineStart: `${(line.indent || 0) * 22}px` }}
       >
         <div className="pt-[3px] w-4 flex-shrink-0 flex justify-center">
           {line.type === "task" ? (
@@ -412,7 +412,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onDeleteD
               onClick={() => {
                 removeLine(i);
               }}
-              className="relative ml-1 inline-flex h-6 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-opacity before:absolute before:left-0 before:top-1 before:bottom-1 before:w-px before:bg-border sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto"
+              className="relative ms-1 inline-flex h-6 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-opacity before:absolute before:start-0 before:top-1 before:bottom-1 before:w-px before:bg-border sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto"
               title="Delete task"
               aria-label="Delete task"
             >
@@ -456,7 +456,7 @@ export default function DayEditor({ date, content, viewMode, onChange, onDeleteD
                   <div key={block.start + k}>
                     {renderRow(line, block.start + k)}
                     {(activeLineIndex === block.start + k || sectionEndIndexes.has(block.start + k)) && (
-                      <div className="flex items-center gap-4 pl-6 pt-1">
+                      <div className="flex items-center gap-4 ps-6 pt-1">
                         <button
                           data-testid="add-task-btn"
                           onMouseDown={(e) => e.preventDefault()}

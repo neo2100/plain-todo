@@ -145,7 +145,7 @@ export default function BacklogPanel({
       <div className="flex items-center gap-2 mb-6">
         <Archive className="h-4 w-4" strokeWidth={1.5} />
         <h2 className="font-cabinet font-bold text-lg tracking-tight">Backlog</h2>
-        <span className="ml-auto text-xs font-mono text-muted-foreground">{items.filter((item) => item.type !== "section").length}</span>
+        <span className="ms-auto text-xs font-mono text-muted-foreground">{items.filter((item) => item.type !== "section").length}</span>
       </div>
 
       <div className="flex items-center gap-2 mb-4 border border-border">
@@ -165,7 +165,7 @@ export default function BacklogPanel({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto thin-scroll -mr-2 pr-2">
+      <div className="flex-1 overflow-y-auto thin-scroll -me-2 pe-2">
         {items.length === 0 && (
           <p className="text-sm font-mono text-muted-foreground/60 py-4">
             Nothing parked. Drag a task here, or use the archive icon, to remember it for later.
@@ -287,7 +287,7 @@ export default function BacklogPanel({
                       </div>
                     </div>
                     {noteLines.length > 0 && (
-                      <div className="pl-6 mt-1 space-y-0.5">
+                      <div className="ps-6 mt-1 space-y-0.5">
                         {noteLines.map((nl, k) => (
                           <p key={k} className="text-xs font-mono text-muted-foreground truncate">{nl}</p>
                         ))}
