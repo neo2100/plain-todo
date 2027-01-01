@@ -1,11 +1,36 @@
 import { useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, ArrowUpRight, X, Archive, Hash } from "lucide-react";
+import { Plus, ArrowUpRight, X, Archive, Hash, GripVertical } from "lucide-react";
 
-export default function BacklogPanel({ items, onChange, onMoveToToday }) {
+function SortableBacklogRow({ id, data, children }) {
+  const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id, data });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }}
+      className="group/backlog-row relative flex items-start"
+    >
+      <button
+        {...attributes}
+        {...listeners}
+        data-testid="backlog-drag-handle"
+        className="mt-2 flex h-5 w-5 flex-shrink-0 items-center justify-center text-muted-foreground/40 hover:text-foreground cursor-grab active:cursor-grabbing opacity-100 sm:opacity-0 sm:group-hover/backlog-row:opacity-100 transition-opacity touch-none"
+        title="Drag to reorder"
+        aria-label="Drag to reorder backlog item"
+      >
+        <GripVertical className="h-4 w-4" strokeWidth={1.5} />
+      </button>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+export default function BacklogPanel({ items, onChange, onMoveToToday, panelId }) {
   const [draft, setDraft] = useState("");
-  const { setNodeRef, isOver } = useDroppable({ id: "backlog" });
+  const { setNodeRef, isOver } = useDroppable({ id: `backlog:drop:${panelId}` });
 
   const addItem = () => {
     const text = draft.trim();
@@ -72,78 +97,84 @@ export default function BacklogPanel({ items, onChange, onMoveToToday }) {
             Nothing parked. Drag a task here, or use the archive icon, to remember it for later.
           </p>
         )}
+        <SortableContext items={items.map((it) => `backlog:${panelId}:${it.id}`)} strategy={verticalListSortingStrategy}>
         {items.map((it, index) => {
           if (it.type === "section") {
             const sectionItems = sectionItemsAt(index);
             return (
-              <div key={it.id} className="group flex items-center gap-2 py-2 border-b border-border/50">
-                <Hash className="h-4 w-4 text-muted-foreground flex-shrink-0" strokeWidth={2} />
-                <input
-                  data-testid="backlog-section-input"
-                  value={it.text}
-                  onChange={(e) => updateItem(it.id, { text: e.target.value })}
-                  placeholder="Section title…"
-                  className="editor-input font-cabinet font-bold text-sm tracking-tight uppercase text-foreground/80"
-                />
-                <button
-                  data-testid="backlog-section-move-btn"
-                  onClick={() => {
-                    onMoveToToday({ ...it, items: sectionItems });
-                    removeSectionGroup(index);
-                  }}
-                  className="text-muted-foreground hover:text-foreground"
-                  title="Move section to today"
-                >
-                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </button>
-                <button data-testid="backlog-section-delete-btn" onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))} className="text-muted-foreground hover:text-destructive" title="Remove section">
-                  <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </button>
-              </div>
+              <SortableBacklogRow key={it.id} id={`backlog:${panelId}:${it.id}`} data={{ type: "backlogItem", index }}>
+                <div className="flex items-center gap-2 py-2 border-b border-border/50">
+                  <Hash className="h-4 w-4 text-muted-foreground flex-shrink-0" strokeWidth={2} />
+                  <input
+                    data-testid="backlog-section-input"
+                    value={it.text}
+                    onChange={(e) => updateItem(it.id, { text: e.target.value })}
+                    placeholder="Section title…"
+                    className="editor-input font-cabinet font-bold text-sm tracking-tight uppercase text-foreground/80"
+                  />
+                  <button
+                    data-testid="backlog-section-move-btn"
+                    onClick={() => {
+                      onMoveToToday({ ...it, items: sectionItems });
+                      removeSectionGroup(index);
+                    }}
+                    className="text-muted-foreground hover:text-foreground"
+                    title="Move section to today"
+                  >
+                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </button>
+                  <button data-testid="backlog-section-delete-btn" onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))} className="text-muted-foreground hover:text-destructive" title="Remove section">
+                    <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </button>
+                </div>
+              </SortableBacklogRow>
             );
           }
           const url = it.text.match(/https?:\/\/[^\s)]+/)?.[0];
           const noteLines = (it.notes || "").split("\n").filter((l) => l.trim() !== "");
           return (
-            <div key={it.id} className="group py-2 border-b border-border/50">
-              <div className="flex items-start gap-2.5">
-                <Checkbox
-                  data-testid="backlog-checkbox"
-                  checked={it.done}
-                  onCheckedChange={(v) => updateItem(it.id, { done: !!v })}
-                  className="rounded-none h-4 w-4 mt-0.5 border-foreground/40 data-[state=checked]:bg-foreground data-[state=checked]:border-foreground"
-                />
-                <input
-                  data-testid="backlog-item-input"
-                  value={it.text}
-                  onChange={(e) => updateItem(it.id, { text: e.target.value })}
-                  spellCheck={false}
-                  className={`editor-input text-sm leading-6 ${it.done ? "line-through text-muted-foreground/60" : ""}`}
-                />
-                <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity mt-0.5">
-                  {url && (
-                    <a href={url} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground" title="Open link">
+            <SortableBacklogRow key={it.id} id={`backlog:${panelId}:${it.id}`} data={{ type: "backlogItem", index }}>
+              <div className="group py-2 border-b border-border/50">
+                <div className="flex items-start gap-2.5">
+                  <Checkbox
+                    data-testid="backlog-checkbox"
+                    checked={it.done}
+                    onCheckedChange={(v) => updateItem(it.id, { done: !!v })}
+                    className="rounded-none h-4 w-4 mt-0.5 border-foreground/40 data-[state=checked]:bg-foreground data-[state=checked]:border-foreground"
+                  />
+                  <input
+                    data-testid="backlog-item-input"
+                    value={it.text}
+                    onChange={(e) => updateItem(it.id, { text: e.target.value })}
+                    spellCheck={false}
+                    className={`editor-input text-sm leading-6 ${it.done ? "line-through text-muted-foreground/60" : ""}`}
+                  />
+                  <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity mt-0.5">
+                    {url && (
+                      <a href={url} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground" title="Open link">
+                        <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      </a>
+                    )}
+                    <button data-testid="backlog-move-today-btn" onClick={() => { onMoveToToday(it, sectionNameAt(index)); removeItem(it.id); }} className="text-muted-foreground hover:text-foreground" title="Move to today">
                       <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    </a>
-                  )}
-                  <button data-testid="backlog-move-today-btn" onClick={() => { onMoveToToday(it, sectionNameAt(index)); removeItem(it.id); }} className="text-muted-foreground hover:text-foreground" title="Move to today">
-                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  </button>
-                  <button data-testid="backlog-delete-btn" onClick={() => removeItem(it.id)} className="text-muted-foreground hover:text-destructive" title="Delete">
-                    <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  </button>
+                    </button>
+                    <button data-testid="backlog-delete-btn" onClick={() => removeItem(it.id)} className="text-muted-foreground hover:text-destructive" title="Delete">
+                      <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    </button>
+                  </div>
                 </div>
+                {noteLines.length > 0 && (
+                  <div className="pl-6 mt-1 space-y-0.5">
+                    {noteLines.map((nl, k) => (
+                      <p key={k} className="text-xs font-mono text-muted-foreground truncate">{nl}</p>
+                    ))}
+                  </div>
+                )}
               </div>
-              {noteLines.length > 0 && (
-                <div className="pl-6 mt-1 space-y-0.5">
-                  {noteLines.map((nl, k) => (
-                    <p key={k} className="text-xs font-mono text-muted-foreground truncate">{nl}</p>
-                  ))}
-                </div>
-              )}
-            </div>
+            </SortableBacklogRow>
           );
         })}
+        </SortableContext>
       </div>
     </div>
   );
