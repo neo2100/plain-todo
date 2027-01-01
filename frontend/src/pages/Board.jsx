@@ -549,20 +549,17 @@ export default function Board() {
 
   const handleLogout = async () => { flushAll(); await logout(); };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" strokeWidth={1.5} />
-      </div>
-    );
-  }
-
   const q = search.trim().toLowerCase();
   const displayDays = viewMode === "file" ? days : days.slice(0, visibleDayCount);
   const visibleDays = q ? displayDays.filter((d) => d.content.toLowerCase().includes(q) || d.date.includes(q)) : displayDays;
 
   return (
-    <div className="min-h-screen flex flex-col bg-background relative z-10">
+    <div className="min-h-screen flex flex-col bg-background relative z-10" aria-busy={loading}>
+      {loading && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-background/80 pointer-events-none" aria-label="Loading Space">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" strokeWidth={1.5} />
+        </div>
+      )}
       <Header
         user={user}
         spaces={spaces}
