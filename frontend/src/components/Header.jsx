@@ -1,7 +1,7 @@
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  CheckSquare, Sun, Moon, Settings, LogOut, Search, PanelRight, ListChecks, CalendarPlus, RefreshCw,
+  CheckSquare, Sun, Moon, Settings, LogOut, Search, X, PanelRight, ListChecks, CalendarPlus, RefreshCw,
   FileText, HelpCircle, Github, Check, Loader2, AlertCircle, Plus, MailPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,8 @@ export default function Header({
 }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(Boolean(search));
+  const searchInputRef = useRef(null);
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [spaceName, setSpaceName] = useState("");
@@ -52,6 +54,12 @@ export default function Header({
   const [shareEmail, setShareEmail] = useState("");
   const [sharingSpace, setSharingSpace] = useState(false);
   useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    if (search) setSearchOpen(true);
+  }, [search]);
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
   const isDark = resolvedTheme === "dark";
   const activeSpace = spaces.find((space) => space.space_id === activeSpaceId);
 
@@ -126,16 +134,48 @@ export default function Header({
         <span className="font-cabinet font-extrabold text-lg tracking-tight hidden sm:inline">Plain Todo</span>
       </div>
 
-      <div className="flex-1 min-w-0 max-w-md mx-auto relative">
-        <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
-        <input
-          data-testid="search-input"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search all days…"
-          className="w-full h-9 pl-9 pr-3 bg-secondary border border-transparent focus:border-border focus:outline-none text-sm font-mono rounded-none transition-colors"
-        />
-      </div>
+      {searchOpen ? (
+        <div className="flex-1 min-w-0 max-w-md mx-auto relative flex items-center">
+          <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
+          <input
+            ref={searchInputRef}
+            data-testid="search-input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setSearch("");
+                setSearchOpen(false);
+              }
+            }}
+            placeholder="Search all days…"
+            className="w-full h-9 pl-9 pr-9 bg-secondary border border-transparent focus:border-border focus:outline-none text-sm font-mono rounded-none transition-colors"
+          />
+          <button
+            type="button"
+            data-testid="close-search-btn"
+            onClick={() => {
+              setSearch("");
+              setSearchOpen(false);
+            }}
+            className="absolute right-2 inline-flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-foreground"
+            aria-label="Close search"
+          >
+            <X className="h-4 w-4" strokeWidth={1.5} />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          data-testid="open-search-btn"
+          onClick={() => setSearchOpen(true)}
+          className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+          aria-label="Open search"
+          title="Search"
+        >
+          <Search className="h-4 w-4" strokeWidth={1.5} />
+        </button>
+      )}
 
       <div className="flex items-center gap-1 flex-shrink-0">
         <div className="flex items-center gap-1">
